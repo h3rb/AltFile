@@ -1,9 +1,11 @@
 mod archive;
+mod code;
 mod disk;
 mod export;
 mod extract;
 mod fonts;
 mod fsops;
+mod gitinfo;
 mod iso;
 mod legacy;
 mod md;
@@ -417,6 +419,7 @@ pub fn run() {
             mesh::mesh_bounds,
             mesh::mesh_geometry,
             fsops::text_preview,
+            code::code_summary,
             fsops::copy_paths,
             fsops::delete_paths,
             fsops::create_folder,

@@ -12,6 +12,16 @@ import { packMosaic, mosaicHtml } from './mosaic.js';
 import { visibleChips } from './chipfit.js';
 import { spanRect, rectsIntersect, marqueeSelection } from './marquee.js';
 import {
+  codeMeta,
+  codeTitle,
+  displaySymbols,
+  gitStateClass,
+  gitStatsText,
+  gitTitle,
+  includePairs,
+  arcGeometry,
+} from './codeview.js';
+import {
   esc,
   basename,
   humanSize,
@@ -95,6 +105,17 @@ const MAX_ARCHIVE_CACHE = 4000;
 const MAX_ARCHIVE_REQUESTS = 2;
 let archiveActive = 0;
 let archiveObserver = null;
+
+const codeCache = new Map();
+const codeQueue = [];
+const MAX_CODE_CACHE = 4000;
+const MAX_CODE_REQUESTS = 2;
+let codeActive = 0;
+let codeObserver = null;
+const codeResults = new Map();
+let arcRaf = 0;
+let arcResize = null;
+let arcResizeTarget = null;
 
 const MOSAIC_THUMB_SIZE = 256;
 const MOSAIC_GRID_TILES = 8;
@@ -422,6 +443,22 @@ function badgeHtml(entry) {
   return '';
 }
 
+const VCS_LABELS = { git: 'GIT', svn: 'SVN', cvs: 'CVS' };
+
+function vcsName(entry) {
+  return VCS_LABELS[entry.vcs] || (entry.vcs ? entry.vcs.toUpperCase() : '');
+}
+
+function vcsRibbonHtml(entry) {
+  if (!entry.vcs) return '';
+  return `<span class="vcs-ribbon vcs-${esc(entry.vcs)}" title="${vcsName(entry)} repository">.${esc(entry.vcs)}</span>`;
+}
+
+function vcsMarkHtml(entry) {
+  if (!entry.vcs) return '';
+  return `<span class="row-vcs vcs-${esc(entry.vcs)}" title="${vcsName(entry)} repository">${esc(entry.vcs)}</span>`;
+}
+
 function folderTileHtml(entry) {
   const color = kindColor(entry.kind);
   return `
@@ -429,6 +466,7 @@ function folderTileHtml(entry) {
           <div class="folder-fill" aria-hidden="true"></div>
           <div class="folder-mosaic" hidden></div>
           <svg class="folder-frame" viewBox="2.8 4.8 18.4 15.4" preserveAspectRatio="none" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="frame-shadow" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path class="frame-line" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+          ${vcsRibbonHtml(entry)}
           <div class="folder-counts" hidden>
             <span class="count-row">
               <span class="folder-count" data-role="folders">${icon('folder', 14)}<span class="count-value">0</span></span>
@@ -490,6 +528,15 @@ function archiveTileHtml(entry) {
         </div>`;
 }
 
+function archiveBadgeTileHtml(entry) {
+  if (!entry || entry.isDir || entry.kind !== 'archive' || archiveListable(entry) || discSupported(entry)) return '';
+  const color = kindColor('archive');
+  return `
+        <div class="archive-tile archive-badge-tile" style="--kind-color:${color};--kind-glow:${rgba(color, 0.14)}">
+          <div class="archive-head">${icon('archive', 11)}<span>${esc(archiveFormat(entry))}</span></div>
+        </div>`;
+}
+
 function discTileHtml(entry) {
   if (!discSupported(entry)) return '';
   const color = kindColor(entry.kind === 'legacy' ? 'legacy' : 'archive');
@@ -510,6 +557,18 @@ function discTileHtml(entry) {
         </div>`;
 }
 
+function codeTileHtml(entry) {
+  if (!entry || entry.isDir || !entry.lang) return '';
+  const color = kindColor('code');
+  return `
+        <div class="code-tile" data-code-path="${esc(entry.path)}" data-code-mtime="${entry.modified || 0}" style="--kind-color:${color};--kind-glow:${rgba(color, 0.14)}">
+          <div class="code-head">${icon('code', 11)}<span>${esc(entry.lang)}</span></div>
+          <div class="code-rows" hidden></div>
+          <div class="code-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <div class="code-foot" hidden></div>
+        </div>`;
+}
+
 function cardHtml(entry, index) {
   const color = kindColor(entry.kind);
   const thumb = wantsThumb(entry);
@@ -517,18 +576,23 @@ function cardHtml(entry, index) {
   if (state.selection.has(entry.path)) classes.push('selected');
   if (state.focusIndex === index) classes.push('focused');
   const meta = entry.isDir ? fmtRelative(entry.modified) : humanSize(entry.size);
-  const thumbClass = entry.isDir ? 'card-thumb folder-thumb' : 'card-thumb';
+  const gitClass = gitStateClass(entry);
+  const thumbClass = `${entry.isDir ? 'card-thumb folder-thumb' : 'card-thumb'}${gitClass ? ` ${gitClass}` : ''}`;
   const gif = isGifEntry(entry);
   const hoverVideo = !entry.isDir && entry.kind === 'video';
   const thumbBody = entry.isDir
     ? folderTileHtml(entry)
-    : `${discTileHtml(entry) || archiveTileHtml(entry) || fontTileHtml(entry) || soundfontTileHtml(entry) || pageTileHtml(entry) || `<div class="kind-tile" style="--kind-color:${color};--kind-glow:${rgba(color, 0.12)}">${kindIcon(entry.kind, 34)}</div>`}
+    : `${discTileHtml(entry) || archiveTileHtml(entry) || archiveBadgeTileHtml(entry) || fontTileHtml(entry) || soundfontTileHtml(entry) || pageTileHtml(entry) || codeTileHtml(entry) || `<div class="kind-tile" style="--kind-color:${color};--kind-glow:${rgba(color, 0.12)}">${kindIcon(entry.kind, 34)}</div>`}
         ${thumb ? '<img alt="" decoding="async" draggable="false">' : ''}`;
+  const churn = gitStatsText(entry.git);
+  const syncNote = gitTitle(entry, state.listing?.git?.base);
+  const title = syncNote ? `${entry.path} — ${syncNote}` : entry.path;
   return `
-    <article class="${classes.join(' ')}" data-path="${esc(entry.path)}" data-index="${index}" title="${esc(entry.path)}">
+    <article class="${classes.join(' ')}" data-path="${esc(entry.path)}" data-index="${index}" title="${esc(title)}">
       <div class="${thumbClass}"${thumb ? ` data-thumb-path="${esc(entry.path)}" data-thumb-mtime="${entry.modified || 0}"` : ''}${gif ? ` data-gif-path="${esc(entry.path)}" data-gif-mtime="${entry.modified || 0}"` : ''}${hoverVideo ? ` data-video-path="${esc(entry.path)}"` : ''}>
         ${thumbBody}
         ${badgeHtml(entry)}
+        ${churn ? `<span class="git-churn" title="${esc(syncNote || churn)}">${esc(churn)}</span>` : ''}
         ${entry.kind === 'shortcut' ? `<span class="shortcut-mark" title="Shortcut">${icon('link', 11)}</span>` : ''}
       </div>
       <div class="card-name">${nameHtml(entry)}</div>
@@ -557,7 +621,7 @@ function rowHtml(entry, index) {
   return `
     <div class="${classes.join(' ')}" data-path="${esc(entry.path)}" data-index="${index}" title="${esc(entry.path)}">
       <div class="cell-name">
-        <span class="row-icon" style="--kind-color:${color}">${kindIcon(entry.kind, 16)}</span>
+        <span class="row-icon" style="--kind-color:${color}">${kindIcon(entry.kind, 16)}${vcsMarkHtml(entry)}</span>
         ${nameBlock}
         ${entry.isSymlink ? '<span class="symlink-badge">link</span>' : ''}
       </div>
@@ -668,14 +732,133 @@ function layoutChips(root) {
   }
 }
 
-export function renderPaneState({ iconName = 'info', title = '', text = '', actions = [], skeleton = false }) {
+const PAINT_STROKES = [
+  'M28 150 C 70 108, 96 70, 138 84 S 208 150, 250 120 S 300 64, 318 78',
+  'M42 56 C 80 34, 122 52, 152 38 S 212 20, 252 38',
+  'M262 156 C 282 172, 310 164, 322 144',
+  'M62 192 C 94 178, 132 196, 170 184',
+];
+const PAINT_STROKE_MS = 2300;
+const PAINT_HOLD_MS = 900;
+let paintLoop = null;
+
+function stopPaintLoop() {
+  if (!paintLoop) return;
+  cancelAnimationFrame(paintLoop.raf);
+  clearInterval(paintLoop.timer);
+  paintLoop = null;
+}
+
+function paintPairHtml(d, index) {
+  return `
+        <path class="paint-stroke" data-paint-index="${index}" pathLength="100" d="${d}"></path>
+        <g class="paint-brush" data-paint-brush="${index}">
+          <path class="bristles" d="M0 0 L-5 -12 L5 -12 Z"></path>
+          <rect class="ferrule" x="-5.5" y="-20" width="11" height="8" rx="1.5"></rect>
+          <rect class="handle" x="-3.2" y="-46" width="6.4" height="26" rx="3.2"></rect>
+        </g>`;
+}
+
+function paintPose(pathEl, brushEl, progress) {
+  const len = pathEl.getTotalLength();
+  const at = Math.min(len, Math.max(0, progress * len));
+  const point = pathEl.getPointAtLength(at);
+  const ahead = pathEl.getPointAtLength(Math.min(len, at + 1));
+  const angle = (Math.atan2(ahead.y - point.y, ahead.x - point.x) * 180) / Math.PI - 90;
+  brushEl.setAttribute('transform', `translate(${point.x} ${point.y}) rotate(${angle})`);
+  pathEl.style.strokeDashoffset = String(100 * (1 - Math.max(0, Math.min(1, progress))));
+}
+
+function startPaintLoop(root) {
+  stopPaintLoop();
+  const canvas = root.querySelector('.paint-canvas');
+  if (!canvas) return;
+  const pairs = [];
+  const addPair = (index) => {
+    canvas.insertAdjacentHTML('beforeend', paintPairHtml(PAINT_STROKES[index], index));
+    const pathEl = canvas.querySelector(`.paint-stroke[data-paint-index="${index}"]`);
+    const brushEl = canvas.querySelector(`.paint-brush[data-paint-brush="${index}"]`);
+    const pair = { pathEl, brushEl, start: performance.now() };
+    paintPose(pathEl, brushEl, 0);
+    pairs.push(pair);
+    return pair;
+  };
+  const first = addPair(0);
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    paintPose(first.pathEl, first.brushEl, 1);
+    first.brushEl.style.display = 'none';
+    return;
+  }
+  paintLoop = {
+    pairs,
+    next: 1,
+    raf: 0,
+    timer: 0,
+  };
+  const tick = (now) => {
+    if (!canvas.isConnected) {
+      stopPaintLoop();
+      return;
+    }
+    for (const pair of paintLoop.pairs) {
+      if (pair.done) continue;
+      const progress = (now - pair.start) / PAINT_STROKE_MS;
+      paintPose(pair.pathEl, pair.brushEl, progress);
+      if (progress >= 1) {
+        pair.done = true;
+        pair.brushEl.style.display = 'none';
+      }
+    }
+    paintLoop.raf = requestAnimationFrame(tick);
+  };
+  paintLoop.raf = requestAnimationFrame(tick);
+  paintLoop.timer = setInterval(() => {
+    if (!canvas.isConnected) {
+      stopPaintLoop();
+      return;
+    }
+    if (paintLoop.next >= PAINT_STROKES.length) {
+      clearInterval(paintLoop.timer);
+      return;
+    }
+    addPair(paintLoop.next);
+    paintLoop.next += 1;
+  }, PAINT_STROKE_MS + PAINT_HOLD_MS);
+}
+
+function paintLoaderHtml() {
+  return `
+    <div class="paint-loader" role="status" aria-label="Opening folder">
+      <svg class="paint-scene" viewBox="0 0 340 210" aria-hidden="true">
+        <defs>
+          <linearGradient id="paint-grad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#2dd4bf"></stop>
+            <stop offset="0.55" stop-color="#818cf8"></stop>
+            <stop offset="1" stop-color="#f472b6"></stop>
+          </linearGradient>
+          <filter id="paint-blur" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="16"></feGaussianBlur></filter>
+        </defs>
+        <g class="paint-blobs" filter="url(#paint-blur)">
+          <ellipse class="blob b1" cx="122" cy="96" rx="72" ry="48"></ellipse>
+          <ellipse class="blob b2" cx="228" cy="122" rx="62" ry="42"></ellipse>
+          <ellipse class="blob b3" cx="176" cy="68" rx="48" ry="32"></ellipse>
+        </g>
+        <g class="paint-canvas"></g>
+      </svg>
+      <div class="paint-caption">Opening folder<span class="paint-dots"><i></i><i></i><i></i></span></div>
+    </div>`;
+}
+
+export function renderPaneState({ iconName = 'info', title = '', text = '', actions = [], loading = false }) {
   const el = paneStateEl();
   if (!el) return;
   el.hidden = false;
-  if (skeleton) {
-    el.innerHTML = `<div class="skeleton-grid">${Array.from({ length: 10 }, () => '<div class="skeleton-card"></div>').join('')}</div>`;
+  if (loading) {
+    el.innerHTML = paintLoaderHtml();
+    startPaintLoop(el);
     return;
   }
+  stopPaintLoop();
   const actionHtml = actions
     .map(
       (action) =>
@@ -692,6 +875,7 @@ export function renderPaneState({ iconName = 'info', title = '', text = '', acti
 }
 
 export function hidePaneState() {
+  stopPaintLoop();
   const el = paneStateEl();
   if (el) {
     el.hidden = true;
@@ -751,9 +935,14 @@ export function renderFiles() {
   stopDrift();
   stopPanning();
   cancelMarquee();
+  hideArcTip();
   const scroll = scrollEl();
   const tab = activeTab();
   if (!scroll || !tab) return;
+  if (scroll.dataset.arcScrollBound !== '1') {
+    scroll.dataset.arcScrollBound = '1';
+    scroll.addEventListener('scroll', hideArcTip, { passive: true });
+  }
 
   stopCardVideo(hoverVideoThumb);
   scroll.style.setProperty('--card-size', `${state.thumbSize}px`);
@@ -800,6 +989,7 @@ export function renderFiles() {
   observeCounts();
   observeFolderMedia();
   observeArchives();
+  observeCodeTiles();
   observeDisc();
   observeFontTiles();
   observeSoundfontTiles();
@@ -807,6 +997,8 @@ export function renderFiles() {
   observeSizes();
   observeDetails();
   observeRowWaves();
+  renderGitChip();
+  scheduleIncludeArcs();
   paintSelection();
   updateStatus();
   app.onSelectionChange?.();
@@ -1456,6 +1648,226 @@ function observeArchives() {
     { root: scroll, rootMargin: '240px 0px' }
   );
   targets.forEach((target) => archiveObserver.observe(target));
+}
+
+function codeSummaryFor(entry) {
+  const key = `${entry.path}|${entry.modified || 0}`;
+  let pending = codeCache.get(key);
+  if (!pending) {
+    pending = api.codeSummary(entry.path).catch(() => null);
+    codeCache.set(key, pending);
+    if (codeCache.size > MAX_CODE_CACHE) {
+      const oldest = codeCache.keys().next().value;
+      if (oldest !== undefined) codeCache.delete(oldest);
+    }
+  }
+  return pending;
+}
+
+function applyCode(el, summary) {
+  if (!el) return;
+  el.querySelector('.code-skeleton')?.remove();
+  if (!summary) {
+    el.classList.add('code-unknown');
+    const foot = el.querySelector('.code-foot');
+    if (foot) {
+      foot.textContent = 'No text preview';
+      foot.hidden = false;
+    }
+    return;
+  }
+  const symbols = displaySymbols(summary, 5);
+  const rows = el.querySelector('.code-rows');
+  if (rows && symbols.length) {
+    rows.innerHTML = symbols
+      .map(
+        (symbol) =>
+          `<div class="code-row"><span class="code-tag">${esc(symbol.tag)}</span><span class="code-name">${esc(symbol.name)}</span></div>`
+      )
+      .join('');
+    rows.hidden = false;
+  }
+  const foot = el.querySelector('.code-foot');
+  if (foot) {
+    foot.textContent = codeMeta(summary);
+    foot.hidden = false;
+  }
+  el.title = codeTitle(summary);
+}
+
+function pumpCodeTiles() {
+  while (codeActive < MAX_CODE_REQUESTS && codeQueue.length) {
+    const job = codeQueue.shift();
+    codeActive += 1;
+    codeSummaryFor(job.entry)
+      .then((summary) => {
+        if (summary) {
+          codeResults.set(job.entry.path, { mtime: job.entry.modified || 0, summary });
+          if (codeResults.size > MAX_CODE_CACHE) {
+            const oldest = codeResults.keys().next().value;
+            if (oldest !== undefined) codeResults.delete(oldest);
+          }
+        }
+        if (!job.silent && job.el.isConnected) applyCode(job.el, summary);
+        scheduleIncludeArcs();
+      })
+      .finally(() => {
+        codeActive -= 1;
+        pumpCodeTiles();
+      });
+  }
+}
+
+function loadCode(el, silent = false) {
+  if (!el || el.dataset.codeLoaded === '1') return;
+  const path = el.dataset.codePath || el.dataset.pagePath;
+  if (!path) return;
+  el.dataset.codeLoaded = '1';
+  const mtime = Number(el.dataset.codeMtime || el.dataset.pageMtime) || 0;
+  codeQueue.push({ entry: { path, modified: mtime }, el, silent });
+  pumpCodeTiles();
+}
+
+function observeCodeTiles() {
+  if (codeObserver) codeObserver.disconnect();
+  const scroll = scrollEl();
+  if (!scroll) return;
+  const targets = scroll.querySelectorAll('.code-tile[data-code-path], .page-tile[data-page-path]');
+  if (!targets.length) return;
+  const silentTarget = (target) =>
+    target.classList.contains('page-tile') && /\.(html?|xhtml|shtml)$/i.test(target.dataset.pagePath || '');
+
+  if (!('IntersectionObserver' in window)) {
+    targets.forEach((target) => loadCode(target, silentTarget(target)));
+    return;
+  }
+  codeObserver = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        codeObserver.unobserve(entry.target);
+        loadCode(entry.target, silentTarget(entry.target));
+      }
+    },
+    { root: scroll, rootMargin: '240px 0px' }
+  );
+  targets.forEach((target) => codeObserver.observe(target));
+}
+
+function renderGitChip() {
+  const chip = document.getElementById('git-chip');
+  if (!chip) return;
+  const git = state.listing?.git;
+  if (!git || !git.branch) {
+    chip.hidden = true;
+    chip.innerHTML = '';
+    return;
+  }
+  const sync = [];
+  if (git.ahead) sync.push(`<span class="git-count ahead">↑${esc(String(git.ahead))}</span>`);
+  if (git.behind) sync.push(`<span class="git-count behind">↓${esc(String(git.behind))}</span>`);
+  if (!git.ahead && !git.behind && git.base) sync.push(`<span class="git-count clean">${icon('check', 10)}</span>`);
+  chip.innerHTML = `${icon('branch', 12)}<span class="git-branch">${esc(git.branch)}</span>${sync.join('')}`;
+  const notes = [git.branch];
+  if (git.base) notes.push(`tracking ${git.base}`);
+  if (git.ahead) notes.push(`${git.ahead} ahead`);
+  if (git.behind) notes.push(`${git.behind} behind`);
+  if (git.root) notes.push(git.root);
+  chip.title = notes.join(' · ');
+  chip.hidden = false;
+}
+
+function hideArcTip() {
+  const tip = document.getElementById('tooltip');
+  if (tip) tip.hidden = true;
+}
+
+function showArcTip(event, pair) {
+  const tip = document.getElementById('tooltip');
+  if (!tip) return;
+  const kind = pair.targetIsDir ? 'folder' : 'file';
+  tip.innerHTML = `${icon('branch', 11)} <b>${esc(pair.sourceName)}</b> → ${esc(pair.targetName)} <span class="arc-tip-note">includes ${kind} “${esc(pair.include)}”</span>`;
+  tip.hidden = false;
+  const width = tip.offsetWidth;
+  const height = tip.offsetHeight;
+  let left = event.clientX + 14;
+  let top = event.clientY + 16;
+  if (left + width > window.innerWidth - 8) left = event.clientX - width - 12;
+  if (top + height > window.innerHeight - 8) top = event.clientY - height - 12;
+  tip.style.left = `${Math.max(8, left)}px`;
+  tip.style.top = `${Math.max(8, top)}px`;
+}
+
+function scheduleIncludeArcs() {
+  if (arcRaf) return;
+  arcRaf = requestAnimationFrame(() => {
+    arcRaf = 0;
+    drawIncludeArcs();
+  });
+}
+
+function drawIncludeArcs() {
+  const scroll = scrollEl();
+  const grid = scroll?.querySelector('.files-grid');
+  if (!grid) return;
+  let svg = grid.querySelector('.include-arcs');
+  if (!svg) {
+    svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'include-arcs');
+    svg.setAttribute('aria-hidden', 'true');
+    grid.append(svg);
+  }
+
+  const cards = new Map();
+  for (const card of grid.querySelectorAll('.file-card')) {
+    const path = card.dataset.path;
+    const thumb = card.querySelector('.card-thumb');
+    if (path && thumb) cards.set(path, thumb);
+  }
+  const entries = state.visibleEntries.filter((entry) => cards.has(entry.path));
+  const summaries = new Map();
+  for (const entry of entries) {
+    const known = codeResults.get(entry.path);
+    if (known && known.mtime === (entry.modified || 0)) summaries.set(entry.path, known.summary);
+  }
+  const pairs = includePairs(entries, summaries);
+  if (!pairs.length) {
+    svg.innerHTML = '';
+    svg.hidden = true;
+    return;
+  }
+
+  const gridRect = grid.getBoundingClientRect();
+  const markup = [];
+  pairs.forEach((pair, index) => {
+    const fromEl = cards.get(pair.from);
+    const toEl = cards.get(pair.to);
+    if (!fromEl || !toEl) return;
+    const a = fromEl.getBoundingClientRect();
+    const b = toEl.getBoundingClientRect();
+    const geom = arcGeometry(
+      { left: a.left - gridRect.left, top: a.top - gridRect.top, width: a.width, height: a.height },
+      { left: b.left - gridRect.left, top: b.top - gridRect.top, width: b.width, height: b.height },
+      index
+    );
+    markup.push(`<path class="include-arc" d="${geom.d}"/>`);
+    markup.push(`<path class="include-arc-hit" d="${geom.d}" data-arc="${index}"/>`);
+  });
+  svg.innerHTML = markup.join('');
+  svg.hidden = !markup.length;
+  for (const hit of svg.querySelectorAll('.include-arc-hit')) {
+    const pair = pairs[Number(hit.dataset.arc)];
+    hit.addEventListener('pointerenter', (event) => showArcTip(event, pair));
+    hit.addEventListener('pointermove', (event) => showArcTip(event, pair));
+    hit.addEventListener('pointerleave', hideArcTip);
+  }
+
+  if ('ResizeObserver' in window && arcResizeTarget !== grid) {
+    if (arcResize) arcResize.disconnect();
+    arcResize = new ResizeObserver(() => scheduleIncludeArcs());
+    arcResize.observe(grid);
+    arcResizeTarget = grid;
+  }
 }
 
 function applySize(el, info) {
@@ -2259,7 +2671,7 @@ export async function refreshFiles({ silent = false } = {}) {
   if (!silent) {
     state.loading = true;
     state.error = null;
-    renderPaneState({ skeleton: true });
+    renderPaneState({ loading: true });
     renderFiles();
   }
 
@@ -2296,6 +2708,7 @@ export async function refreshFiles({ silent = false } = {}) {
     state.listing = null;
     state.visibleEntries = [];
     state.selection = new Set();
+    renderGitChip();
     const scroll = scrollEl();
     if (scroll) scroll.innerHTML = '';
     renderFilters();

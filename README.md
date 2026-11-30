@@ -99,6 +99,21 @@ treemap visualization of any folder — and it builds as a portable executable f
   file icon. Markdown is rendered to HTML on the fly (headings, lists, task lists, tables, code fences,
   quotes, links and images) and served through the same sandboxed `page://` frame, with raw HTML escaped
   and script URLs stripped.
+- **Source-code thumbnails**: common source files (`.c` `.cpp` `.h` `.hpp` `.asm` `.sql` `.js` `.ts` `.css`
+  `.bas` `.pas` `.py` `.rs` `.go` and more) summarize themselves in the grid: functions, objects, subroutines,
+  SQL tables/views, assembly labels, CSS selectors or document headings, plus a line count and include count.
+  Plain text and log files fall back to their first lines.
+- **Git awareness**: inside a repository the toolbar shows the active branch with ahead/behind totals taken
+  from the `.git` folder. File cards are outlined green when the file is ahead of the main branch, amber when
+  it is behind, and violet when both sides changed it; a small `+added −removed` badge summarizes the file's
+  recent commits.
+- **Repository markers**: a folder holding Git, Subversion or CVS metadata is labeled with a faint `.git` / `.svn` /
+  `.cvs` stamp over its icon in the grid, and a tiny `git` / `svn` / `cvs` tag on the folder icon in list view.
+- **Include relationships**: a faint red arc links a source file to a header, folder or asset it includes when
+  that target is in the current folder (C/C++, assembly, BASIC, HTML, CSS and JavaScript imports). Hovering
+  near an arc labels it with `source → included`.
+- **Paint-brush loading animation**: while a folder opens, a brush paints an abstract stroke in the main view,
+  and slow loads accumulate one more stroke every few seconds until the folder appears.
 - **Treemap visualization** for the active folder: squarified tiles, drill-down, hover tooltip, large-file and
   extension/contents insights, hidden-file support, and cancellable scans. Right-clicking the Visualize button
   opens the current folder's map in a new tab, gives every first-level subfolder its own visualization tab, or

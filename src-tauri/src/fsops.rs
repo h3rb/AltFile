@@ -1,4 +1,4 @@
-use crate::{legacy, paths, AppState};
+use crate::{code, gitinfo, legacy, paths, AppState};
 use notify::Watcher;
 use serde::Serialize;
 use std::fs;
@@ -23,6 +23,9 @@ pub struct Entry {
     pub kind: String,
     pub legacy: Option<String>,
     pub hidden: bool,
+    pub lang: Option<String>,
+    pub git: Option<gitinfo::FileGit>,
+    pub vcs: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -32,6 +35,7 @@ pub struct Listing {
     pub parent: Option<String>,
     pub entries: Vec<Entry>,
     pub truncated: bool,
+    pub git: Option<gitinfo::GitInfo>,
 }
 
 #[derive(Serialize)]
@@ -67,6 +71,18 @@ pub struct FolderMedia {
     pub files: u64,
     pub media: u64,
     pub items: Vec<FolderMediaItem>,
+}
+
+fn vcs_marker(path: &Path) -> Option<&'static str> {
+    if path.join(".git").exists() {
+        Some("git")
+    } else if path.join(".svn").exists() {
+        Some("svn")
+    } else if path.join("CVS").exists() || path.join(".cvs").exists() {
+        Some("cvs")
+    } else {
+        None
+    }
 }
 
 fn modified_ms(meta: &fs::Metadata) -> u64 {
@@ -129,6 +145,14 @@ pub fn list_dir(path: String, show_hidden: bool) -> Result<Listing, String> {
         } else {
             paths::classify(&ext, is_dir)
         };
+        let source_legacy = legacy
+            .as_deref()
+            .map_or(false, |label| label.ends_with("source"));
+        let lang = if is_dir || (legacy.is_some() && !source_legacy) {
+            None
+        } else {
+            code::language(&ext).map(str::to_string)
+        };
 
         entries.push(Entry {
             name,
@@ -147,8 +171,25 @@ pub fn list_dir(path: String, show_hidden: bool) -> Result<Listing, String> {
             kind: kind.to_string(),
             legacy,
             hidden,
+            lang,
+            git: None,
+            vcs: if is_dir {
+                vcs_marker(&item_path).map(str::to_string)
+            } else {
+                None
+            },
         });
     }
+
+    let git_folder = gitinfo::folder(&dir);
+    if let Some(folder) = &git_folder {
+        for entry in entries.iter_mut() {
+            if !entry.is_dir {
+                entry.git = gitinfo::file_git(folder, Path::new(&entry.path));
+            }
+        }
+    }
+    let git = git_folder.map(|folder| folder.info.clone());
 
     entries.sort_by(|a, b| {
         b.is_dir
@@ -162,6 +203,7 @@ pub fn list_dir(path: String, show_hidden: bool) -> Result<Listing, String> {
         parent,
         entries,
         truncated,
+        git,
     })
 }
 
@@ -749,18 +791,23 @@ pub struct TextPreview {
     pub encoding: String,
 }
 
-#[tauri::command]
-pub fn text_preview(path: String, max_bytes: Option<u64>) -> Result<TextPreview, String> {
-    let p = paths::resolve_file(&path)?;
-    let meta = fs::metadata(&p).map_err(|e| paths::io_msg(&e, &p))?;
-    let total = meta.len();
-    let limit = max_bytes.unwrap_or(96 * 1024).clamp(1024, 2 * 1024 * 1024);
+pub(crate) struct TextHead {
+    pub text: String,
+    pub truncated: bool,
+    pub bytes: u64,
+    pub binary: bool,
+    pub encoding: String,
+}
 
-    let file = fs::File::open(&p).map_err(|e| paths::io_msg(&e, &p))?;
+pub(crate) fn read_text_head(p: &Path, limit: u64) -> Result<TextHead, String> {
+    let meta = fs::metadata(p).map_err(|e| paths::io_msg(&e, p))?;
+    let total = meta.len();
+
+    let file = fs::File::open(p).map_err(|e| paths::io_msg(&e, p))?;
     let mut buf = Vec::new();
     file.take(limit + 1)
         .read_to_end(&mut buf)
-        .map_err(|e| paths::io_msg(&e, &p))?;
+        .map_err(|e| paths::io_msg(&e, p))?;
     let truncated = buf.len() as u64 > limit;
     if truncated {
         buf.truncate(limit as usize);
@@ -812,12 +859,26 @@ pub fn text_preview(path: String, max_bytes: Option<u64>) -> Result<TextPreview,
         }
     };
 
-    Ok(TextPreview {
+    Ok(TextHead {
         text,
         truncated,
         bytes: total,
         binary,
         encoding,
+    })
+}
+
+#[tauri::command]
+pub fn text_preview(path: String, max_bytes: Option<u64>) -> Result<TextPreview, String> {
+    let p = paths::resolve_file(&path)?;
+    let limit = max_bytes.unwrap_or(96 * 1024).clamp(1024, 2 * 1024 * 1024);
+    let head = read_text_head(&p, limit)?;
+    Ok(TextPreview {
+        text: head.text,
+        truncated: head.truncated,
+        bytes: head.bytes,
+        binary: head.binary,
+        encoding: head.encoding,
     })
 }
 
@@ -1195,6 +1256,24 @@ mod tests {
         let list = folder_media_list(&dir, false, "name", 16).unwrap().unwrap();
         assert_eq!(list.files, 1);
         assert_eq!(list.media, 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn vcs_markers_detected_per_folder() {
+        let dir = fixture("vcs");
+        let git = dir.join("gitbox");
+        let svn = dir.join("svnbox");
+        let cvs = dir.join("cvsbox");
+        let plain = dir.join("plain");
+        fs::create_dir_all(git.join(".git")).unwrap();
+        fs::create_dir_all(svn.join(".svn")).unwrap();
+        fs::create_dir_all(cvs.join("CVS")).unwrap();
+        fs::create_dir_all(&plain).unwrap();
+        assert_eq!(vcs_marker(&git), Some("git"));
+        assert_eq!(vcs_marker(&svn), Some("svn"));
+        assert_eq!(vcs_marker(&cvs), Some("cvs"));
+        assert_eq!(vcs_marker(&plain), None);
         let _ = fs::remove_dir_all(&dir);
     }
 }

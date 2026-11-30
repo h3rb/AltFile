@@ -54,6 +54,7 @@ export const api = {
   meshBounds: (path) => invoke('mesh_bounds', { path }),
   meshGeometry: (path) => invoke('mesh_geometry', { path }),
   archiveSummary: (path) => invoke('archive_summary', { path }),
+  codeSummary: (path) => invoke('code_summary', { path }),
   extractArchive: (path, dest) => invoke('archive_extract', { path, dest }),
   isoInfo: (path) => invoke('iso_info', { path }),
   discSummary: (path) => invoke('disk_summary', { path }),

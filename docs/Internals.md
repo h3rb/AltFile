@@ -96,6 +96,10 @@ most 13 KB and returns a label only when the format test passes; when it does, t
 and the label travels with it. Detection is always computed; the **Support Legacy File Formats** setting is applied
 in the frontend, which strips legacy kinds and the Legacy filter when it is off.
 
+Directories also get a `vcs` field: one existence check inside the child for `.git`, `.svn`, then `CVS`/`.cvs`
+(in that order, `git` winning), which the grid renders as a faint `.git`/`.svn`/`.cvs` stamp and the list as a tiny
+tag on the folder icon.
+
 Folder metadata is lazy and budgeted:
 
 - `folder_counts` counts immediate children for the folder card.
@@ -299,6 +303,7 @@ Data locations are documented in the README under **Transparent Footprint**.
 ## Tests
 
 Rust unit tests live beside the code (`#[cfg(test)]` modules in the backend files, covering classification,
-archive parsing, ISO/UDF, Atari disks, legacy sniffers, mesh bounds, the rasterizer, extraction safety and merge
-rules). Frontend logic with no DOM dependency is tested from `scripts/` with plain Node scripts
-(`test-chips.mjs`, `test-keyboard.mjs`, `test-marquee.mjs`, `test-mosaic.mjs`, `test-tracker.mjs`).
+archive parsing, ISO/UDF, Atari disks, legacy sniffers, mesh bounds, source-code summaries, git metadata,
+the rasterizer, extraction safety and merge rules). Frontend logic with no DOM dependency is tested from
+`scripts/` with plain Node scripts (`test-chips.mjs`, `test-codeview.mjs`, `test-keyboard.mjs`,
+`test-marquee.mjs`, `test-mosaic.mjs`, `test-tracker.mjs`).

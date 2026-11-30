@@ -403,8 +403,13 @@ Each row is one user request in the session export; `#` is its position.
 | 165 | v0.2.23 | Disc thumbnails and contents for all disc images |
 | 166 | v0.2.23 | Finish remaining gaps except the 9 blocked |
 | 167 | v0.2.23 | Commit, push, tag, release |
-| 168 | unreleased | Ctrl+right-click equals Ctrl+Menu |
-| 169 | unreleased | Audit README; add supported-file-types table |
+| 168 | v0.2.24 | Ctrl+right-click equals Ctrl+Menu |
+| 169 | v0.2.24 | Audit README; add supported-file-types table |
+| 170 | v0.2.25 | Source-code tiles with symbols, includes and line counts |
+| 171 | v0.2.25 | Git branch chip, sync outlines and recent addition/removal counts |
+| 172 | v0.2.25 | Include relationship arcs with hover labels |
+| 173 | v0.2.25 | VCS folder labels (`.git`, `.svn`, `.cvs`) in grid and list |
+| 174 | v0.2.25 | Abstract paint-brush loading animation with accumulating strokes |
 
 ## See also
 
