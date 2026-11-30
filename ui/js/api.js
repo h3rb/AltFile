@@ -40,6 +40,7 @@ export const api = {
   networkComputers: () => invoke('network_computers'),
   crossDevicePlaces: () => invoke('cross_device_places'),
   listDir: (path, showHidden) => invoke('list_dir', { path, showHidden }),
+  folderVcs: (path) => invoke('folder_vcs', { path }),
   folderCounts: (path, showHidden) => invoke('folder_counts', { path, showHidden }),
   folderSize: (path, showHidden) => invoke('folder_size', { path, showHidden }),
   folderMedia: (path, showHidden, sort, limit) =>

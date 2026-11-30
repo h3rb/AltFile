@@ -172,6 +172,11 @@ fn read_branch(gitdir: &Path) -> Option<String> {
     branch_from_head(&head)
 }
 
+pub fn branch_of(dir: &Path) -> Option<String> {
+    let (_, gitdir) = discover(dir)?;
+    read_branch(&gitdir)
+}
+
 fn branch_from_head(head: &str) -> Option<String> {
     let head = head.trim();
     if let Some(rest) = head.strip_prefix("ref:") {

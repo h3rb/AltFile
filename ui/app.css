@@ -533,6 +533,32 @@ mark {
   color: var(--dim);
 }
 
+.tab-icon {
+  position: relative;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  display: grid;
+  place-items: center;
+}
+
+.tab-vcs {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  padding: 0 2px;
+  border-radius: 2px;
+  background: #0b0f14;
+  font-size: 6px;
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--vcs-color, #94a3b8);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
 .tab.active .ico {
   color: var(--accent);
 }

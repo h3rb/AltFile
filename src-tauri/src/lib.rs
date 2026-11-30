@@ -400,6 +400,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_info,
             fsops::list_dir,
+            fsops::folder_vcs,
             fsops::folder_counts,
             fsops::folder_size,
             fsops::folder_media,

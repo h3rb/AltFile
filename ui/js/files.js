@@ -34,6 +34,7 @@ import {
   fuzzy,
   highlightName,
   entryKindLabel,
+  entryKindLabelExt,
   kindColor,
   clamp,
   debounce,
@@ -597,7 +598,7 @@ function cardHtml(entry, index) {
       </div>
       <div class="card-name">${nameHtml(entry)}</div>
       <div class="card-meta">
-        <span class="kind-label" style="--kind-color:${color}">${esc(entryKindLabel(entry))}</span>
+        <span class="kind-label" style="--kind-color:${color}">${esc(entryKindLabelExt(entry))}</span>
         <span class="dot">·</span>
         <span>${meta}</span>
       </div>
@@ -627,7 +628,7 @@ function rowHtml(entry, index) {
       </div>
       <div class="cell-size"${entry.isDir ? ` data-size-path="${esc(entry.path)}" data-size-mtime="${entry.modified || 0}"` : ''}>${entry.isDir ? '—' : esc(humanSize(entry.size))}</div>
       <div class="cell-date" title="Latest of modified or created">${esc(fmtFullDate(touchedDate(entry)))}</div>
-      <div class="cell-kind">${esc(entryKindLabel(entry))}</div>
+      <div class="cell-kind">${esc(entryKindLabelExt(entry))}</div>
       ${detailCellHtml(entry)}
     </div>`;
 }

@@ -91,6 +91,34 @@ function tabLabel(path) {
   return basename(path) || path || 'Home';
 }
 
+const TAB_VCS_TTL = 15000;
+const tabVcsCache = new Map();
+const tabVcsPending = new Set();
+
+function tabVcsInfo(path) {
+  if (!path) return null;
+  const key = normalizePath(path);
+  const cached = tabVcsCache.get(key);
+  if (cached && Date.now() - cached.at < TAB_VCS_TTL) return cached.info;
+  if (!tabVcsPending.has(key)) {
+    tabVcsPending.add(key);
+    api
+      .folderVcs(path)
+      .then((result) => {
+        tabVcsPending.delete(key);
+        const info = result && result.vcs ? result : null;
+        const before = cached?.info ?? null;
+        tabVcsCache.set(key, { at: Date.now(), info });
+        if (JSON.stringify(info) !== JSON.stringify(before)) renderTabs();
+      })
+      .catch(() => {
+        tabVcsPending.delete(key);
+        tabVcsCache.set(key, { at: Date.now(), info: null });
+      });
+  }
+  return cached?.info ?? null;
+}
+
 function applyWindowTitle(path) {
   const title = path || 'Alt File Explorer';
   if (title === windowTitle) return;
@@ -112,10 +140,16 @@ function renderTabs() {
     .map((tab) => {
       const queueTab = tab.kind === 'queue';
       const label = queueTab ? 'File operations' : tabLabel(tab.path);
-      const title = queueTab ? 'File operation queue' : tab.path;
+      const vcs = queueTab ? null : tabVcsInfo(tab.path);
+      const title = queueTab
+        ? 'File operation queue'
+        : vcs?.branch
+          ? `${tab.path}\n(${vcs.branch})`
+          : tab.path;
+      const vcsTag = vcs ? `<span class="tab-vcs vcs-${esc(vcs.vcs)}">${esc(vcs.vcs)}</span>` : '';
       return `
         <div class="tab${tab.id === state.activeId ? ' active' : ''}" data-tab-id="${esc(tab.id)}" role="tab" aria-selected="${tab.id === state.activeId}" title="${esc(title)}">
-          ${icon(queueTab ? 'clock' : 'folder', 13)}
+          <span class="tab-icon">${icon(queueTab ? 'clock' : 'folder', 13)}${vcsTag}</span>
           <span class="tab-name">${esc(label)}</span>
           <button class="tab-close" type="button" data-close-tab="${esc(tab.id)}" aria-label="Close tab" title="${esc(shortcutTitle('Close tab', 'closeTab'))}">${icon('x', 11)}</button>
         </div>`;

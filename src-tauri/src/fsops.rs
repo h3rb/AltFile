@@ -85,6 +85,25 @@ fn vcs_marker(path: &Path) -> Option<&'static str> {
     }
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderVcs {
+    pub vcs: Option<String>,
+    pub branch: Option<String>,
+}
+
+#[tauri::command]
+pub fn folder_vcs(path: String) -> Result<FolderVcs, String> {
+    let dir = paths::resolve_dir(&path)?;
+    let vcs = vcs_marker(&dir).map(str::to_string);
+    let branch = if vcs.as_deref() == Some("git") {
+        gitinfo::branch_of(&dir).filter(|name| !name.is_empty())
+    } else {
+        None
+    };
+    Ok(FolderVcs { vcs, branch })
+}
+
 fn modified_ms(meta: &fs::Metadata) -> u64 {
     meta.modified()
         .ok()
@@ -1256,6 +1275,24 @@ mod tests {
         let list = folder_media_list(&dir, false, "name", 16).unwrap().unwrap();
         assert_eq!(list.files, 1);
         assert_eq!(list.media, 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn folder_vcs_reads_git_branch() {
+        let dir = fixture("folder-vcs");
+        let repo = dir.join("repo");
+        fs::create_dir_all(repo.join(".git")).unwrap();
+        fs::write(repo.join(".git/HEAD"), "ref: refs/heads/fix/tab-badge\n").unwrap();
+        let info = folder_vcs(paths::text(&repo)).unwrap();
+        assert_eq!(info.vcs.as_deref(), Some("git"));
+        assert_eq!(info.branch.as_deref(), Some("fix/tab-badge"));
+
+        let plain = dir.join("plain");
+        fs::create_dir_all(&plain).unwrap();
+        let info = folder_vcs(paths::text(&plain)).unwrap();
+        assert_eq!(info.vcs, None);
+        assert_eq!(info.branch, None);
         let _ = fs::remove_dir_all(&dir);
     }
 

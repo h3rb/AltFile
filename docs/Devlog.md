@@ -410,6 +410,8 @@ Each row is one user request in the session export; `#` is its position.
 | 172 | v0.2.25 | Include relationship arcs with hover labels |
 | 173 | v0.2.25 | VCS folder labels (`.git`, `.svn`, `.cvs`) in grid and list |
 | 174 | v0.2.25 | Abstract paint-brush loading animation with accumulating strokes |
+| 175 | v0.2.26 | Kind labels show the detected extension (Document MD, Image PNG) |
+| 176 | v0.2.26 | Repo folders carry a VCS tag on their tab icon; the tab tooltip names the active branch |
 
 ## See also
 

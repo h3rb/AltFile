@@ -109,6 +109,7 @@ treemap visualization of any folder — and it builds as a portable executable f
   recent commits.
 - **Repository markers**: a folder holding Git, Subversion or CVS metadata is labeled with a faint `.git` / `.svn` /
   `.cvs` stamp over its icon in the grid, and a tiny `git` / `svn` / `cvs` tag on the folder icon in list view.
+  The folder's tab carries the same tag, and hovering the tab adds the repository's active branch on a second line.
 - **Include relationships**: a faint red arc links a source file to a header, folder or asset it includes when
   that target is in the current folder (C/C++, assembly, BASIC, HTML, CSS and JavaScript imports). Hovering
   near an arc labels it with `source → included`.
@@ -183,7 +184,8 @@ treemap visualization of any folder — and it builds as a portable executable f
 - **Details column** in list view, filled per kind: play length for audio and video, pixel size for images,
   subfolder/file counts for folders and archives, and bounding-box dimensions for 3D models (`.obj`, `.stl`,
   `.ply`, `.3mf`, `.gltf`, `.glb`, `.off`). Values load lazily for visible rows only and are cached per file.
-  The Kind column names the extension for files that match no known kind (`File: XYZ`).
+  The Kind column names the extension for files that match no known kind (`File: XYZ`), and appends it for the
+  rest (`Document MD`, `Image PNG`) in both grid cards and the list.
 - **List scrolling gestures**: `Ctrl+Wheel` starts a slow line-by-line drift up or down that continues until the
   wheel turns the other way or Ctrl is released. `Ctrl+Middle click` toggles the autoscroll anchor: a circle-with-
   arrows marker appears where you clicked, moving the pointer away from it glides the list at a speed matching the

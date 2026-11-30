@@ -251,6 +251,13 @@ export function entryKindLabel(entry) {
   return entry.legacy || kindLabel(entry.kind, entry.ext);
 }
 
+export function entryKindLabelExt(entry) {
+  const label = entryKindLabel(entry);
+  if (!entry || entry.isDir || !entry.ext) return label;
+  if (entry.kind === 'file' || entry.kind === 'other') return label;
+  return `${label} ${entry.ext.toUpperCase()}`;
+}
+
 export function kindColor(kind) {
   if (kind === 'folder') return themeColor();
   return KIND_COLORS[kind] || KIND_COLORS.file;
