@@ -44,7 +44,7 @@ one broad commit, one annotated tag and one release — carrying five platform a
 | `v0.2.26` | 2026-11-30 | `f2bbd47` | Extension-suffixed kind labels and VCS tab tags |
 | `v0.2.27` | 2026-12-01 | `2650a70` | Native shell menu icons at every level and resolved lazy flyouts |
 | `v0.2.28` | 2026-12-02 | `8fe5f42` | Arc opacity and Shift emphasis, plain include callouts, related-files pane, treemap presets |
-| `v0.2.29` | 2026-12-02 | `—` | Syntax-highlighted source previews |
+| `v0.2.29` | 2026-12-02 | `fd8fdfc` | Syntax-highlighted source previews |
 
 ## 1. Genesis: an empty folder to v0.1.0 (Nov 3–4)
 
