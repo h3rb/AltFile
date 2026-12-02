@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { state, activeTab, app, scheduleSave } from './state.js';
+import { state, activeTab, app, scheduleSave, snapNestedShare, NESTED_SHARE_OPTIONS } from './state.js';
 import { openModal, confirmDialog, toast } from './dialogs.js';
 import { icon } from './icons.js';
 import { applyThemeHue, esc, humanSize, humanCount, clamp, debounce } from './util.js';
@@ -10,6 +10,16 @@ import { renderViz, refreshViz } from './viz.js';
 import { checkForUpdates, installUpdate, onUpdate, updateInfo } from './updates.js';
 
 import { COMMANDS, eventBinding, getBindings, bindingLabel, isCustomized, setBinding, resetBinding, resetBindings } from './keyboard.js';
+
+const NESTED_SHARE_LABELS = {
+  1: 'Deepest nesting (default)',
+  2: 'Very deep',
+  5: 'Detailed',
+  10: 'Balanced',
+  20: 'Calm',
+  35: 'Sparse',
+  50: 'Only the largest folders',
+};
 
 function shortcutKeys(id) {
   const keys = getBindings(id).map(bindingLabel);
@@ -187,6 +197,16 @@ function settingsHtml() {
       </div>
       <div class="setting-row">
         <div class="setting-main">
+          <div class="setting-label">Include arc opacity</div>
+          <div class="setting-desc">Source-code files that include another file in the folder are linked by a red curve between their cards. This sets how strongly the curves show; hover one to see the relationship.</div>
+        </div>
+        <div class="setting-control">
+          <input class="range" id="settings-arc-opacity" type="range" min="1" max="50" step="1" value="${state.includeArcOpacity}">
+          <span id="settings-arc-value" class="nav-meta">${state.includeArcOpacity}%</span>
+        </div>
+      </div>
+      <div class="setting-row">
+        <div class="setting-main">
           <div class="setting-label">Folder photo mosaics</div>
           <div class="setting-desc">Folders where more than half of the files are images or videos show a packed mosaic of them in the grid and preview panel. Choose which files are picked first; the packing fits as many as stay readable.</div>
         </div>
@@ -235,8 +255,9 @@ function settingsHtml() {
           <div class="setting-desc">Inside the treemap, a folder's contents are drawn one level deeper while the folder takes more than this share of its section. Lower values reveal more levels; higher values keep the map calmer.</div>
         </div>
         <div class="setting-control">
-          <input class="range" id="settings-nested-share" type="range" min="1" max="50" step="1" value="${state.nestedShare}">
-          <span id="settings-nested-value" class="nav-meta">${state.nestedShare}%</span>
+          <select class="select" id="settings-nested-share" aria-label="Treemap depth threshold">
+            ${NESTED_SHARE_OPTIONS.map((value) => `<option value="${value}"${state.nestedShare === value ? ' selected' : ''}>${value}% — ${NESTED_SHARE_LABELS[value]}</option>`).join('')}
+          </select>
         </div>
       </div>
     </div>
@@ -502,12 +523,21 @@ export function openSettings() {
     if (activeTab()?.view === 'viz') refreshViz();
   }, 350);
 
-  const shareRange = body.querySelector('#settings-nested-share');
-  const shareValue = body.querySelector('#settings-nested-value');
-  shareRange?.addEventListener('input', () => {
-    const value = clamp(Math.round(Number(shareRange.value) || 1), 1, 50);
-    state.nestedShare = value;
-    if (shareValue) shareValue.textContent = `${value}%`;
+  const arcRange = body.querySelector('#settings-arc-opacity');
+  const arcValue = body.querySelector('#settings-arc-value');
+  arcRange?.addEventListener('input', () => {
+    const value = clamp(Math.round(Number(arcRange.value) || 10), 1, 50);
+    state.includeArcOpacity = value;
+    if (arcValue) arcValue.textContent = `${value}%`;
+    scheduleSave();
+    for (const svg of document.querySelectorAll('.include-arcs')) {
+      svg.style.setProperty('--include-arc-opacity', String(value / 100));
+    }
+  });
+
+  const shareSelect = body.querySelector('#settings-nested-share');
+  shareSelect?.addEventListener('change', () => {
+    state.nestedShare = snapNestedShare(shareSelect.value);
     scheduleSave();
     state.viz.cache.clear();
     rerenderViz();

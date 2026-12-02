@@ -157,6 +157,11 @@ Thumbnails are converted to RGB and encoded as JPEG at quality 84, except ISO au
   [model.js](../ui/js/model.js), which rotates slowly unless **Rotate 3D models** is off.
 - **HTML/Markdown** cards are not part of the preview pane: [pages.js](../ui/js/pages.js) mounts a sandboxed
   `page://` iframe per visible card and recycles a bounded pool (16 frames) with an IntersectionObserver.
+- **Related files** for text entries: the file's own `code_summary` includes are resolved against the current
+  listing ([codeview.js](../ui/js/codeview.js) `relatedIncludes`), and cached tile summaries are scanned for
+  files that include it (`relatedSources`). [files.js](../ui/js/files.js) `relatedFilesFor` joins the two and the
+  pane lists them below the metadata; each row calls `revealPath`, which navigates to the target's folder and
+  selects it. The same resolution powers the include arcs and their `Alt`+click.
 - **Playlists and queue** live in [player.js](../ui/js/player.js); loop, volume and queue state are part of the
   saved session.
 
@@ -202,7 +207,8 @@ Both refuse oversized queries, and the recursive walk runs on the blocking pool.
 [viz.rs](../src-tauri/src/viz.rs) scans recursively with no entry cap, streams `viz:partial` snapshots and
 supports cancellation through a generation counter. The returned tree is nested: root and its children are
 complete, and deeper levels are expanded only into folders whose size exceeds the **depth threshold** percentage
-of their parent, up to a depth and node budget. Besides the tree it returns largest files and extension stats.
+of their parent, up to a depth and node budget. Settings offers the threshold as a preset combo box
+(1–50%, default 1% "Deepest nesting"). Besides the tree it returns largest files and extension stats.
 
 [vizcache.rs](../src-tauri/src/vizcache.rs) persists completed scans to `<data>/viz-cache` as gzipped JSON
 (256 MB / 48-entry budget). [viz.js](../ui/js/viz.js) keeps an in-memory LRU, draws nested levels with decreasing
@@ -280,6 +286,7 @@ Data locations are documented in the README under **Transparent Footprint**.
 | [palette.js](../ui/js/palette.js) | Command palette and quick paths |
 | [keyboard.js](../ui/js/keyboard.js) | Keymap definitions, rebinding and chord capture |
 | [details.js](../ui/js/details.js) | Lazy Details column (counts, pixels, durations, bounds, archive/disc info) |
+| [codeview.js](../ui/js/codeview.js) | Symbol tags, include resolution, arc geometry, related-file helpers |
 | [viz.js](../ui/js/viz.js) | Treemap rendering, caching, drill-down, live refresh |
 | [chipfit.js](../ui/js/chipfit.js) / [mosaic.js](../ui/js/mosaic.js) / [marquee.js](../ui/js/marquee.js) | Filter pill fitting, folder mosaics, rubber-band geometry |
 | [pathcomplete.js](../ui/js/pathcomplete.js) | Path-bar completion |

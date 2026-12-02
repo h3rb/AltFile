@@ -1,11 +1,11 @@
 # Devlog
 
 A chronological record of how Alt File Explorer was built, from an empty repository on 2026-11-03 to the
-current tree. It is reconstructed from the session export kept in `untracked/` (180 requests), the git history
+current tree. It is reconstructed from the session export kept in `untracked/` (187 requests), the git history
 and the published GitHub release notes; every milestone below corresponds to a real commit or release.
 
-**Shape of the project so far:** 180 user requests, 32 commits, 30 tags (`preview`, `v0.1.0`, `v0.2.0`–`v0.2.27`)
-and 29 published releases (including the `preview` pre-release) in four weeks. Development runs in request
+**Shape of the project so far:** 187 user requests, 34 commits, 31 tags (`preview`, `v0.1.0`, `v0.2.0`–`v0.2.28`)
+and 30 published releases (including the `preview` pre-release) in four weeks. Development runs in request
 batches: a feature request or a group of related refinements, then "commit, push, tag, release", which produces
 one broad commit, one annotated tag and one release — carrying five platform assets since `v0.2.8`.
 
@@ -43,6 +43,7 @@ one broad commit, one annotated tag and one release — carrying five platform a
 | `v0.2.25` | 2026-11-30 | `bacc60d` | Source-code tiles, git awareness, VCS labels, paint-brush loader |
 | `v0.2.26` | 2026-11-30 | `f2bbd47` | Extension-suffixed kind labels and VCS tab tags |
 | `v0.2.27` | 2026-12-01 | `2650a70` | Native shell menu icons at every level and resolved lazy flyouts |
+| `v0.2.28` | 2026-12-02 | `—` | Arc opacity and Shift emphasis, plain include callouts, related-files pane, treemap presets |
 
 ## 1. Genesis: an empty folder to v0.1.0 (Nov 3–4)
 
@@ -221,6 +222,17 @@ off-screen for owner-drawn entries, invented glyphs were removed, and popups are
 resolves" — exposed two bugs: the shell builds that flyout asynchronously and needs the menu host to pump
 messages, and the reader captured the item count before initialization. The reader now pumps for up to a second
 until the placeholder disappears and the item count settles, then counts.
+
+## 11. Tuning the relationship layer (v0.2.28, Dec 2)
+
+`v0.2.28` refined the include-relationship layer from v0.2.25 instead of adding formats. The arcs gained a
+**Settings → Appearance → Include arc opacity** slider (placed under Thumbnail size, default 10%), and holding
+`Shift` brightens every arc to 80% while held. The treemap depth threshold — a slider since v0.2.15 — became a
+labeled preset combo box, from 1% **Deepest nesting** (the default) to 50% **Only the largest folders**. Arc
+callouts stopped narrating ("includes folder …") in favor of the plain include path, `main.cpp → pgl/pglview.h`,
+and `Alt`+click on an arc navigates to the target's folder and selects the file. The preview pane then grew a
+**Related files** list at the bottom of source-file previews: what the file includes and which nearby files
+include it, each row jumping to and selecting the target.
 
 ## Recurring patterns
 
@@ -435,6 +447,13 @@ Each row is one user request in the session export; `#` is its position.
 | 178 | v0.2.27 | System Menu mirrors the native shell menu: its own item icons at every level and lazily built submenus (Open with, Send to) |
 | 179 | v0.2.27 | Include in library says "Retrieving libraries" and never resolves |
 | 180 | v0.2.27 | Audit the documentation; commit, tag, push and release |
+| 181 | v0.2.28 | Include-relationship arc opacity slider, default 10% |
+| 182 | v0.2.28 | Move Include arc opacity under Thumbnail size |
+| 183 | v0.2.28 | Treemap depth threshold becomes a labeled preset combo box |
+| 184 | v0.2.28 | Hold Shift to brighten include arcs to 80% |
+| 185 | v0.2.28 | Arc callouts show `source → include path`; Alt+click reveals the target |
+| 186 | v0.2.28 | Related files list at the bottom of source-file previews |
+| 187 | v0.2.28 | Commit, push, tag, release |
 
 ## See also
 

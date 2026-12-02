@@ -1133,10 +1133,14 @@ body.panning * {
 .include-arc {
   fill: none;
   stroke: var(--danger);
-  stroke-opacity: 0.1;
+  stroke-opacity: var(--include-arc-opacity, 0.1);
   stroke-width: 2.2;
   stroke-linecap: round;
   pointer-events: none;
+}
+
+:root.arcs-emphasized .include-arc {
+  stroke-opacity: 0.8;
 }
 
 .include-arc-hit {
@@ -1145,10 +1149,6 @@ body.panning * {
   stroke-width: 14;
   pointer-events: stroke;
   cursor: help;
-}
-
-.arc-tip-note {
-  color: #8ea3bb;
 }
 
 .file-card {
@@ -2992,6 +2992,59 @@ body.panning * {
 .meta-value.mono {
   font-family: var(--font-mono);
   font-size: 10.5px;
+}
+
+.related-files {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.related-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.related-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.related-item:hover {
+  background: var(--panel);
+  border-color: var(--border-soft);
+}
+
+.related-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.related-note {
+  color: var(--dim);
+  font-size: 10px;
 }
 
 .meta-swatches {

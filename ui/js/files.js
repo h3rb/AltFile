@@ -19,11 +19,17 @@ import {
   gitStatsText,
   gitTitle,
   includePairs,
+  includeLabel,
+  includeTargetPath,
+  relatedIncludes,
+  relatedSources,
   arcGeometry,
+  arcOpacity,
 } from './codeview.js';
 import {
   esc,
   basename,
+  dirname,
   humanSize,
   humanCount,
   fmtDate,
@@ -1786,8 +1792,8 @@ function hideArcTip() {
 function showArcTip(event, pair) {
   const tip = document.getElementById('tooltip');
   if (!tip) return;
-  const kind = pair.targetIsDir ? 'folder' : 'file';
-  tip.innerHTML = `${icon('branch', 11)} <b>${esc(pair.sourceName)}</b> → ${esc(pair.targetName)} <span class="arc-tip-note">includes ${kind} “${esc(pair.include)}”</span>`;
+  const target = includeLabel(pair.include) || pair.targetName;
+  tip.innerHTML = `${icon('branch', 11)} <b>${esc(pair.sourceName)}</b> → ${esc(target)}`;
   tip.hidden = false;
   const width = tip.offsetWidth;
   const height = tip.offsetHeight;
@@ -1797,6 +1803,48 @@ function showArcTip(event, pair) {
   if (top + height > window.innerHeight - 8) top = event.clientY - height - 12;
   tip.style.left = `${Math.max(8, left)}px`;
   tip.style.top = `${Math.max(8, top)}px`;
+}
+
+export async function revealPath(target) {
+  if (!target) return;
+  const folder = dirname(target);
+  if (folder && folder.toLowerCase() !== String(activeTab()?.path || '').toLowerCase()) {
+    await app.navigate?.(folder);
+  }
+  const lower = target.toLowerCase();
+  const match =
+    state.visibleEntries.find((entry) => entry.path.toLowerCase() === lower) ||
+    state.visibleEntries.find((entry) => String(entry.name || '').toLowerCase() === basename(target).toLowerCase());
+  if (match) selectPath(match.path);
+}
+
+function revealIncludeTarget(pair) {
+  const target = includeTargetPath(pair.from, pair.include);
+  if (target) revealPath(target);
+}
+
+function loadedSummaries(entries) {
+  const summaries = new Map();
+  for (const entry of entries) {
+    const known = codeResults.get(entry.path);
+    if (known && known.mtime === (entry.modified || 0)) summaries.set(entry.path, known.summary);
+  }
+  return summaries;
+}
+
+export async function relatedFilesFor(entry) {
+  if (!entry || entry.isDir) return null;
+  const entries = state.visibleEntries;
+  const summary = await codeSummaryFor(entry);
+  if (!summary) return null;
+  const includes = relatedIncludes(entry.path, summary, entries);
+  const includedBy = relatedSources(entry.path, entries, loadedSummaries(entries));
+  if (!includes.length && !includedBy.length) return null;
+  return { includes, includedBy };
+}
+
+function setArcShift(on) {
+  document.documentElement.classList.toggle('arcs-emphasized', on);
 }
 
 function scheduleIncludeArcs() {
@@ -1818,6 +1866,7 @@ function drawIncludeArcs() {
     svg.setAttribute('aria-hidden', 'true');
     grid.append(svg);
   }
+  svg.style.setProperty('--include-arc-opacity', String(arcOpacity(state.includeArcOpacity)));
 
   const cards = new Map();
   for (const card of grid.querySelectorAll('.file-card')) {
@@ -1826,12 +1875,7 @@ function drawIncludeArcs() {
     if (path && thumb) cards.set(path, thumb);
   }
   const entries = state.visibleEntries.filter((entry) => cards.has(entry.path));
-  const summaries = new Map();
-  for (const entry of entries) {
-    const known = codeResults.get(entry.path);
-    if (known && known.mtime === (entry.modified || 0)) summaries.set(entry.path, known.summary);
-  }
-  const pairs = includePairs(entries, summaries);
+  const pairs = includePairs(entries, loadedSummaries(entries));
   if (!pairs.length) {
     svg.innerHTML = '';
     svg.hidden = true;
@@ -1861,6 +1905,13 @@ function drawIncludeArcs() {
     hit.addEventListener('pointerenter', (event) => showArcTip(event, pair));
     hit.addEventListener('pointermove', (event) => showArcTip(event, pair));
     hit.addEventListener('pointerleave', hideArcTip);
+    hit.addEventListener('click', (event) => {
+      if (!event.altKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      hideArcTip();
+      revealIncludeTarget(pair);
+    });
   }
 
   if ('ResizeObserver' in window && arcResizeTarget !== grid) {
@@ -2330,6 +2381,7 @@ function onPointerDown(event) {
   if (event.button !== 0 || !event.isPrimary || dragBusy) return;
   const scroll = scrollEl();
   if (!scroll || !scroll.contains(event.target)) return;
+  if (event.target.closest('.include-arc-hit')) return;
   const el = event.target.closest('[data-path]');
   if (el) {
     if (event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -2632,8 +2684,10 @@ export function initFiles() {
   window.addEventListener('mousemove', onPanMouseMove);
   window.addEventListener('keyup', (event) => {
     if (event.key === 'Control' || event.key === 'Meta') stopDrift();
+    if (event.key === 'Shift') setArcShift(false);
   });
   window.addEventListener('keydown', (event) => {
+    if (event.key === 'Shift') setArcShift(true);
     if (event.key === 'Escape') {
       stopDrift();
       stopPanning();
@@ -2655,6 +2709,7 @@ export function initFiles() {
     stopDrift();
     stopPanning();
     cancelMarquee();
+    setArcShift(false);
   });
   head?.addEventListener('click', onHeadClick);
   chips?.addEventListener('click', onChipsClick);

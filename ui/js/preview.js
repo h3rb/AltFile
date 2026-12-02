@@ -11,6 +11,8 @@ import {
   discSupported,
   discSummaryFor,
   folderMosaicFor,
+  relatedFilesFor,
+  revealPath,
 } from './files.js';
 import { packMosaic, mosaicHtml } from './mosaic.js';
 import { icon, kindIcon } from './icons.js';
@@ -402,6 +404,30 @@ function subjectHtml(entry, info, thumb, text, archive, mosaic) {
     ${tracker ? '<div class="sound-bank" data-sound-bank hidden></div>' : ''}
     ${textBlock}
     <div class="meta-list">${meta}</div>`;
+}
+
+function relatedRow(item, note) {
+  const kind = item.isDir ? 'folder' : 'code';
+  return `
+    <button class="related-item" type="button" data-action="reveal-related" data-path="${esc(item.path)}" title="Show in folder">
+      <span class="row-icon" style="--kind-color:${kindColor(kind)}">${kindIcon(kind, 14)}</span>
+      <span class="related-name">${esc(item.label || item.name)}</span>
+      <span class="related-note">${esc(note)}</span>
+    </button>`;
+}
+
+function relatedHtml(related) {
+  if (!related) return '';
+  const rows = [
+    ...related.includes.map((item) => relatedRow(item, 'includes')),
+    ...related.includedBy.map((item) => relatedRow(item, 'included by')),
+  ];
+  if (!rows.length) return '';
+  return `
+    <div class="related-files">
+      <div class="related-head">${icon('branch', 11)} Related files</div>
+      ${rows.join('')}
+    </div>`;
 }
 
 function skeletonHtml(entry) {
@@ -1247,6 +1273,13 @@ export function renderPreview() {
           if (holder) holder.innerHTML = kindTile(entry);
         };
       }
+      if (!info.isDir && isTextEntry(entry)) {
+        relatedFilesFor(entry).then((related) => {
+          if (!related || token !== state.preview.token) return;
+          const html = relatedHtml(related);
+          if (html) body.insertAdjacentHTML('beforeend', html);
+        });
+      }
       if (!info.isDir && isRotatableModel(info)) {
         wireModelPreview(entry, body, token).then((scene) => {
           if (scene && token === state.preview.token) fillSceneInfo(body, scene);
@@ -1297,6 +1330,8 @@ function onPreviewClick(event) {
     app.extractArchive?.({ path, name: button.dataset.name || basename(path) });
   } else if (action === 'copy-path') {
     app.copyPath?.([{ path }]);
+  } else if (action === 'reveal-related') {
+    revealPath(path);
   } else if (action === 'use-soundfont') {
     setActiveSoundFont(path);
   } else if (action === 'reset-soundfont') {

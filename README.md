@@ -112,7 +112,10 @@ treemap visualization of any folder — and it builds as a portable executable f
   The folder's tab carries the same tag, and hovering the tab adds the repository's active branch on a second line.
 - **Include relationships**: a faint red arc links a source file to a header, folder or asset it includes when
   that target is in the current folder (C/C++, assembly, BASIC, HTML, CSS and JavaScript imports). Hovering
-  near an arc labels it with `source → included`.
+  near an arc labels it with `source → include path` (for example `main.cpp → pgl/pglview.h`), and
+  `Alt`-clicking the arc opens the target's folder and selects the file. Holding `Shift` brightens every arc
+  to 80%. The resting curve strength is adjustable in **Settings → Appearance → Include arc opacity**
+  (default 10%).
 - **Paint-brush loading animation**: while a folder opens, a brush paints an abstract stroke in the main view,
   and slow loads accumulate one more stroke every few seconds until the folder appears.
 - **Treemap visualization** for the active folder: squarified tiles, drill-down, hover tooltip, large-file and
@@ -122,7 +125,7 @@ treemap visualization of any folder — and it builds as a portable executable f
   Folder sizes are summed recursively
   over the whole subtree and scans have no entry cap; each scan returns the folder's tiles with nested subtrees
   for the folders that clear the depth threshold, and drilling into a folder re-scans it. The treemap fills in progressively while the scan runs, with nested contents shown
-  for any folder taking more than its depth threshold of the section (1% by default, adjustable from 1% to 50% in
+  for any folder taking more than its depth threshold of the section (1% by default, with presets from 1% to 50% in
   Settings) — one level deeper at a time, each level faded 5% more
   (from 75% opacity) until it would drop below 25% — and tiles, breadcrumbs and drill-down stay clickable even
   while a scan or refresh is still running (a navigation supersedes the in-flight scan); the scan strip above the
@@ -132,6 +135,8 @@ treemap visualization of any folder — and it builds as a portable executable f
   scans are also cached on disk, so returning to a folder — even after a restart — reopens its map instantly;
   a cached map that has not been opened for 15 minutes is shown immediately and re-scanned in the background.
 - **Preview pane** with media thumbnails, file metadata, image dimensions, and text previews (UTF-8/UTF-16).
+  Source files also list their related files at the bottom of the pane: what they include (with the include
+  path, such as `pgl/pglview.h`) and which nearby files include them, each row jumping to and selecting the target.
   Model files that the software renderer understands (`.stl`, `.obj`, `.ply`, `.3mf`) open in a slowly rotating
   WebGL view instead of a static poster, so the shape can be inspected without leaving the app. Rotation can
   be turned off in **Settings → Appearance → Rotate 3D models**, which freezes the current three-quarter view.
@@ -402,6 +407,8 @@ documented in [docs/Internals.md](docs/Internals.md).
 | `Menu` (application key) | Open the context menu at the current focus; the command palette opens when nothing is selected |
 | `Ctrl+Menu`, Ctrl+right-click | Command palette, bypassing the context menu |
 | `Alt+right-click` | Open the Windows shell menu for the item directly, skipping the app menu |
+| `Alt`+click on an include arc | Open the included file's folder and select the file |
+| Hold `Shift` | Brighten the include-relationship arcs to 80% while held |
 | `Alt+Menu` | Open the window (title bar) menu on Windows |
 | `Escape` | Clear search / selection, or close overlays |
 

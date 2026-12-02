@@ -1,3 +1,5 @@
+import { dirname, joinPath, naturalCompare } from './util.js';
+
 const SYMBOL_TAGS = {
   function: 'fn',
   method: 'fn',
@@ -105,6 +107,63 @@ export function resolveInclude(raw, entries) {
   );
 }
 
+export function includeLabel(raw) {
+  const value = String(raw || '').replace(/\\/g, '/').trim();
+  return value.replace(/^\.\//, '') || value;
+}
+
+export function includeTargetPath(sourcePath, raw) {
+  const include = String(raw || '').replace(/\\/g, '/').trim();
+  if (!include || include.startsWith('/') || /^[A-Za-z]:\//.test(include) || include.split('/').includes('..')) {
+    return null;
+  }
+  const clean = include.replace(/^\.\//, '');
+  const source = String(sourcePath || '');
+  if (!clean || !source) return null;
+  const sep = source.includes('\\') ? '\\' : '/';
+  return joinPath(dirname(source), clean.split('/').join(sep));
+}
+
+export function relatedIncludes(sourcePath, summary, entries) {
+  const includes = [];
+  if (!summary || !Array.isArray(entries)) return includes;
+  const seen = new Set();
+  for (const raw of summary.includes || []) {
+    const target = resolveInclude(raw, entries);
+    if (!target) continue;
+    const path = includeTargetPath(sourcePath, raw) || target.path;
+    const key = path.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    includes.push({
+      path,
+      label: includeLabel(raw),
+      isDir: path.toLowerCase() === target.path.toLowerCase() ? Boolean(target.isDir) : false,
+    });
+  }
+  return includes;
+}
+
+export function relatedSources(entryPath, entries, summaries) {
+  const sources = [];
+  const self = String(entryPath || '').toLowerCase();
+  if (!self || !Array.isArray(entries) || !summaries) return sources;
+  for (const other of entries) {
+    if (other.isDir || String(other.path).toLowerCase() === self) continue;
+    const summary = typeof summaries.get === 'function' ? summaries.get(other.path) : summaries[other.path];
+    if (!summary) continue;
+    const hit = (summary.includes || []).some((raw) => {
+      const computed = includeTargetPath(other.path, raw);
+      if (computed && computed.toLowerCase() === self) return true;
+      const resolved = resolveInclude(raw, entries);
+      return Boolean(resolved && resolved.path.toLowerCase() === self);
+    });
+    if (hit) sources.push(other);
+  }
+  sources.sort((a, b) => naturalCompare(a.name, b.name));
+  return sources;
+}
+
 export function includePairs(entries, summaries) {
   if (!Array.isArray(entries) || !summaries) return [];
   const pairs = [];
@@ -143,6 +202,12 @@ function edgePoint(rect, toward) {
   const ty = dy ? (rect.height / 2 + pad) / Math.abs(dy) : Infinity;
   const t = Math.min(tx, ty);
   return { x: cx + dx * t, y: cy + dy * t };
+}
+
+export function arcOpacity(percent) {
+  const value = Number(percent);
+  const clamped = Number.isFinite(value) ? Math.min(50, Math.max(1, Math.round(value))) : 10;
+  return clamped / 100;
 }
 
 export function arcGeometry(from, to, variant = 0) {

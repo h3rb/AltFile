@@ -2,6 +2,16 @@ import { api } from './api.js';
 import { loadBindings, savedBindings } from './keyboard.js';
 import { applyThemeHue, basename, clamp, DEFAULT_HUE, uid } from './util.js';
 
+export const NESTED_SHARE_OPTIONS = [1, 2, 5, 10, 20, 35, 50];
+
+export function snapNestedShare(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return NESTED_SHARE_OPTIONS[0];
+  return NESTED_SHARE_OPTIONS.reduce((best, option) =>
+    Math.abs(option - num) < Math.abs(best - num) ? option : best, NESTED_SHARE_OPTIONS[0]);
+}
+
+
 export const state = {
   app: null,
   places: [],
@@ -26,6 +36,7 @@ export const state = {
   thumbSize: 176,
   folderMediaSort: 'modified',
   nestedShare: 1,
+  includeArcOpacity: 10,
   searchRecursive: false,
   searchWildcards: false,
   searchRegex: false,
@@ -172,7 +183,10 @@ export async function loadSession() {
       state.folderMediaSort = saved.folderMediaSort;
     }
     if (Number.isFinite(saved.nestedShare)) {
-      state.nestedShare = clamp(Math.round(saved.nestedShare), 1, 50);
+      state.nestedShare = snapNestedShare(saved.nestedShare);
+    }
+    if (Number.isFinite(saved.includeArcOpacity)) {
+      state.includeArcOpacity = clamp(Math.round(saved.includeArcOpacity), 1, 50);
     }
     state.preview.open = saved.previewOpen !== false;
     state.searchRecursive = saved.searchRecursive === true;
@@ -259,6 +273,7 @@ export function captureSession() {
     thumbSize: state.thumbSize,
     folderMediaSort: state.folderMediaSort,
     nestedShare: state.nestedShare,
+    includeArcOpacity: state.includeArcOpacity,
     searchRecursive: state.searchRecursive,
     searchWildcards: state.searchWildcards,
     searchRegex: state.searchRegex,

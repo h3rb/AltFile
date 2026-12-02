@@ -8,8 +8,13 @@ import {
   gitStatsText,
   gitTitle,
   resolveInclude,
+  includeLabel,
+  includeTargetPath,
+  relatedIncludes,
+  relatedSources,
   includePairs,
   arcGeometry,
+  arcOpacity,
 } from '../ui/js/codeview.js';
 
 test('symbolTag maps kind names to compact tags', () => {
@@ -76,6 +81,62 @@ test('resolveInclude matches files, folders, and basenames', () => {
   assert.equal(resolveInclude('missing.h', entries), null);
 });
 
+test('includeLabel shows the include path without ./ or backslashes', () => {
+  assert.equal(includeLabel('pgl\\pglview.h'), 'pgl/pglview.h');
+  assert.equal(includeLabel('./util.h'), 'util.h');
+  assert.equal(includeLabel('  a/b.h '), 'a/b.h');
+  assert.equal(includeLabel(''), '');
+});
+
+test('includeTargetPath resolves relative includes against the source folder', () => {
+  assert.equal(
+    includeTargetPath('C:\\proj\\src\\main.cpp', 'pgl/pglview.h'),
+    'C:\\proj\\src\\pgl\\pglview.h'
+  );
+  assert.equal(includeTargetPath('/home/u/src/main.c', './util.h'), '/home/u/src/util.h');
+  assert.equal(includeTargetPath('C:/p/main.c', 'util.h'), 'C:/p/util.h');
+  assert.equal(includeTargetPath('C:/p/main.c', 'C:/abs/util.h'), null);
+  assert.equal(includeTargetPath('C:/p/main.c', '/abs/util.h'), null);
+  assert.equal(includeTargetPath('C:/p/main.c', '../util.h'), null);
+  assert.equal(includeTargetPath('', 'util.h'), null);
+});
+
+test('relatedIncludes keeps resolvable include paths', () => {
+  const entries = [
+    { name: 'src', path: 'C:/p/src', isDir: true },
+    { name: 'main.c', path: 'C:/p/main.c', isDir: false },
+    { name: 'util.h', path: 'C:/p/util.h', isDir: false },
+  ];
+  const summary = {
+    includes: ['util.h', 'util.h', 'src/thing.h', 'missing.h', 'C:/abs/util.h'],
+  };
+  assert.deepEqual(relatedIncludes('C:/p/main.c', summary, entries), [
+    { path: 'C:/p/util.h', label: 'util.h', isDir: false },
+    { path: 'C:/p/src/thing.h', label: 'src/thing.h', isDir: false },
+  ]);
+  assert.equal(relatedIncludes('C:/p/main.c', { includes: ['src'] }, entries)[0].isDir, true);
+  assert.deepEqual(relatedIncludes('C:/p/main.c', null, entries), []);
+});
+
+test('relatedSources lists files that include the target, sorted by name', () => {
+  const entries = [
+    { name: 'main.c', path: 'C:/p/main.c', isDir: false },
+    { name: 'util.h', path: 'C:/p/util.h', isDir: false },
+    { name: 'app.js', path: 'C:/p/app.js', isDir: false },
+  ];
+  const summaries = new Map([
+    ['C:/p/main.c', { includes: ['util.h'] }],
+    ['C:/p/util.h', { includes: ['main.c'] }],
+    ['C:/p/app.js', { includes: ['util.h'] }],
+  ]);
+  assert.deepEqual(
+    relatedSources('C:/p/util.h', entries, summaries).map((entry) => entry.name),
+    ['app.js', 'main.c']
+  );
+  assert.deepEqual(relatedSources('C:/p/main.c', entries, summaries).map((entry) => entry.name), ['util.h']);
+  assert.deepEqual(relatedSources('C:/p/util.h', entries, new Map()), []);
+});
+
 test('includePairs dedupes and skips self references', () => {
   const entries = [
     { name: 'main.c', path: 'C:/p/main.c', isDir: false },
@@ -113,4 +174,12 @@ test('arcGeometry anchors vertically for stacked cards', () => {
   const arc = arcGeometry(from, to, 0);
   assert.deepEqual(arc.start, { x: 50, y: 102 });
   assert.deepEqual(arc.end, { x: 50, y: 198 });
+});
+
+test('arcOpacity clamps the percentage and defaults to 10%', () => {
+  assert.equal(arcOpacity(10), 0.1);
+  assert.equal(arcOpacity(undefined), 0.1);
+  assert.equal(arcOpacity(0), 0.01);
+  assert.equal(arcOpacity(99), 0.5);
+  assert.equal(arcOpacity(13.4), 0.13);
 });
