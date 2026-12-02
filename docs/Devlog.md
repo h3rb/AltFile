@@ -42,7 +42,7 @@ one broad commit, one annotated tag and one release — carrying five platform a
 | `v0.2.24` | 2026-11-25 | `0ae8d5a` | Ctrl+right-click parity, README audit, internals doc split |
 | `v0.2.25` | 2026-11-30 | `bacc60d` | Source-code tiles, git awareness, VCS labels, paint-brush loader |
 | `v0.2.26` | 2026-11-30 | `f2bbd47` | Extension-suffixed kind labels and VCS tab tags |
-| `v0.2.27` | 2026-12-01 | release commit | Native shell menu icons at every level and resolved lazy flyouts |
+| `v0.2.27` | 2026-12-01 | `2650a70` | Native shell menu icons at every level and resolved lazy flyouts |
 
 ## 1. Genesis: an empty folder to v0.1.0 (Nov 3–4)
 
