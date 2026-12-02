@@ -459,7 +459,7 @@ export function showMenu({ x, y, items, align = 'left', anchor = null }) {
         btn.setAttribute('aria-expanded', 'false');
       }
       btn.innerHTML = `
-        <span class="menu-ico">${item.icon ? icon(item.icon, 15) : ''}</span>
+        <span class="menu-ico">${item.image ? `<img class="menu-img" src="${esc(item.image)}" alt="">` : item.icon ? icon(item.icon, 15) : ''}</span>
         <span class="menu-label">${esc(item.label)}</span>
         ${item.shortcut ? `<kbd>${esc(item.shortcut)}</kbd>` : ''}
         ${hasSubmenu ? `<span class="menu-chevron">${icon('chevronRight', 13)}</span>` : ''}

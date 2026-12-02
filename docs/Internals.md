@@ -230,7 +230,13 @@ properties, reveal and open stay synchronous commands.
 ## Windows-specific systems
 
 - [shellmenu.rs](../src-tauri/src/shellmenu.rs) enumerates `IContextMenu` verbs (including submenus and shell
-  extensions) for the System Menu and invokes the chosen verb with the original path.
+  extensions) for the System Menu and invokes the chosen verb with the original path. Icons come from the menu
+  items' own `hbmpItem` bitmaps (32-bpp DIB sections are read directly) or from owner-drawn items, which are
+  rendered off-screen by replaying `WM_MEASUREITEM`/`WM_DRAWITEM`. Each popup is initialized with
+  `WM_INITMENUPOPUP` (carrying its index in the parent menu) before it is read, and the reader pumps window
+  messages for up to a second so asynchronous flyouts such as **Include in library** finish enumerating before
+  the snapshot is taken. `Alt+right-click` ([files.js](../ui/js/files.js)) opens the shell menu without the app
+  menu.
 - [lib.rs](../src-tauri/src/lib.rs) registers/unregisters **Explore in AltFile** under
   `HKCU\Software\Classes\Directory\shell\AltFileExplore` and `...\Directory\Background\shell\AltFileExplore` via
   `reg.exe`, and implements the title-bar menu with `GetSystemMenu`/`TrackPopupMenu`.

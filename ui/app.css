@@ -3661,6 +3661,12 @@ body.panning * {
   color: var(--muted);
 }
 
+.menu-img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
 .menu-item.danger .menu-ico {
   color: inherit;
 }

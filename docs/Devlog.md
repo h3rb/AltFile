@@ -1,11 +1,11 @@
 # Devlog
 
 A chronological record of how Alt File Explorer was built, from an empty repository on 2026-11-03 to the
-current tree. It is reconstructed from the session export kept in `untracked/` (169 requests), the git history
+current tree. It is reconstructed from the session export kept in `untracked/` (180 requests), the git history
 and the published GitHub release notes; every milestone below corresponds to a real commit or release.
 
-**Shape of the project so far:** 169 user requests, 26 commits, 26 tags (`preview`, `v0.1.0`, `v0.2.0`–`v0.2.23`)
-and 25 published releases (including the `preview` pre-release) in three weeks. Development runs in request
+**Shape of the project so far:** 180 user requests, 32 commits, 30 tags (`preview`, `v0.1.0`, `v0.2.0`–`v0.2.27`)
+and 29 published releases (including the `preview` pre-release) in four weeks. Development runs in request
 batches: a feature request or a group of related refinements, then "commit, push, tag, release", which produces
 one broad commit, one annotated tag and one release — carrying five platform assets since `v0.2.8`.
 
@@ -39,9 +39,10 @@ one broad commit, one annotated tag and one release — carrying five platform a
 | `v0.2.21` | 2026-11-22 | `1875d58` | Windows Cross Device section |
 | `v0.2.22` | 2026-11-23 | `e643917` | Disconnected devices flagged and hideable |
 | `v0.2.23` | 2026-11-24 | `82a9a0b` | Legacy formats, disc contents, tracker playback, operation queue |
-
-After `v0.2.23`: Ctrl+right-click parity, the README audit, `docs/Internals.md` and this file. Those changes are
-unreleased at the time of writing.
+| `v0.2.24` | 2026-11-25 | `0ae8d5a` | Ctrl+right-click parity, README audit, internals doc split |
+| `v0.2.25` | 2026-11-30 | `bacc60d` | Source-code tiles, git awareness, VCS labels, paint-brush loader |
+| `v0.2.26` | 2026-11-30 | `f2bbd47` | Extension-suffixed kind labels and VCS tab tags |
+| `v0.2.27` | 2026-12-01 | release commit | Native shell menu icons at every level and resolved lazy flyouts |
 
 ## 1. Genesis: an empty folder to v0.1.0 (Nov 3–4)
 
@@ -194,14 +195,32 @@ A completeness audit against Jindroush's Atari format table was run twice: 77 of
 missing, 9 blocked by conflicts or missing samples. Work then continued on the remaining gaps, excluding the
 blocked set.
 
-## 9. Documentation (Nov 24, unreleased)
+## 9. Documentation (v0.2.24, Nov 24)
 
 Ctrl+right-click was made equivalent to Ctrl+Menu. The README was then audited against the code and expanded
 with a supported-file-types table: what is detected, how content sniffing works, what thumbnail and preview each
 kind gets, and which actions apply. Finally the architecture description was moved out of the README into
 [docs/Internals.md](Internals.md) and expanded (process model, command surface, protocols and events, thumbnail
 pipeline, previews, archives, treemap, storage, platform differences), while portable-data details stayed in the
-README under **Transparent Footprint**.
+README under **Transparent Footprint**. That documentation work shipped in `v0.2.24`, whose release commit
+carried only the version bump.
+
+## 10. Source intelligence and the native right-click (v0.2.25–v0.2.27, Nov 30–Dec 1)
+
+`v0.2.25` turned repo folders into a first-class view: source files render as tiles with symbol tiles, include
+relationships drawn as faint arcs with hover labels, a branch chip, ahead/behind outlines and per-file churn;
+repo folders carry `.git`/`.svn`/`.cvs` stamps in the grid and list; and the loading indicator became an
+abstract paint-brush animation. `v0.2.26` appended the detected extension to kind labels (`Document MD`) and
+moved the VCS tag onto the folder's tab icon, with the active branch on the second line of the tooltip.
+
+`v0.2.27` closed the System Menu parity thread. `Alt+right-click` had already opened the shell menu directly;
+then the app menu began mirroring the native menu item for item: item icons are captured from the menu's own
+bitmaps (32-bit DIB sections read directly, handles masked from their sign-extended GDI form) or rendered
+off-screen for owner-drawn entries, invented glyphs were removed, and popups are initialized with
+`WM_INITMENUPOPUP` before reading. A final report — "Include in library says retrieving libraries but never
+resolves" — exposed two bugs: the shell builds that flyout asynchronously and needs the menu host to pump
+messages, and the reader captured the item count before initialization. The reader now pumps for up to a second
+until the placeholder disappears and the item count settles, then counts.
 
 ## Recurring patterns
 
@@ -412,6 +431,10 @@ Each row is one user request in the session export; `#` is its position.
 | 174 | v0.2.25 | Abstract paint-brush loading animation with accumulating strokes |
 | 175 | v0.2.26 | Kind labels show the detected extension (Document MD, Image PNG) |
 | 176 | v0.2.26 | Repo folders carry a VCS tag on their tab icon; the tab tooltip names the active branch |
+| 177 | v0.2.27 | Alt+right-click on a file or folder opens the Windows shell menu directly |
+| 178 | v0.2.27 | System Menu mirrors the native shell menu: its own item icons at every level and lazily built submenus (Open with, Send to) |
+| 179 | v0.2.27 | Include in library says "Retrieving libraries" and never resolves |
+| 180 | v0.2.27 | Audit the documentation; commit, tag, push and release |
 
 ## See also
 

@@ -2453,6 +2453,10 @@ function onContextMenu(event) {
     state.focusIndex = index;
     paintSelection();
   }
+  if (event.altKey) {
+    app.systemMenu?.(entry.path, event.clientX, event.clientY);
+    return;
+  }
   app.entryMenu?.(entry, event.clientX, event.clientY);
 }
 

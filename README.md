@@ -209,6 +209,10 @@ treemap visualization of any folder — and it builds as a portable executable f
   extension-based kind.
 - **System Menu** (Windows): right-click any drive, file or folder — including treemap tiles — and open
   the real shell context menu, with shell extensions and submenus, as a submenu of the app menu.
+  Icons are captured from the OS menu itself at every submenu level, so the entries mirror the native
+  menu item for item, and flyouts the shell builds on demand — **Open with**, **Send to**,
+  **Include in library** — are resolved before the menu appears, so they open fully populated.
+  `Alt+right-click` skips the app menu and opens the shell menu directly.
 - **File Explorer integration** (Windows): **Settings → Windows integration → Add AltFile Context Menu Items**
   adds **Explore in AltFile** to the right-click menu for folders and for empty folder backgrounds. It is a
   per-user registration and needs no administrator rights. Once installed, the same button reads **Remove AltFile
@@ -397,6 +401,7 @@ documented in [docs/Internals.md](docs/Internals.md).
 | Arrows in the tracker pattern grid | While stopped, move the tracker cursor by row (`↑`/`↓`) or pattern (`←`/`→`) |
 | `Menu` (application key) | Open the context menu at the current focus; the command palette opens when nothing is selected |
 | `Ctrl+Menu`, Ctrl+right-click | Command palette, bypassing the context menu |
+| `Alt+right-click` | Open the Windows shell menu for the item directly, skipping the app menu |
 | `Alt+Menu` | Open the window (title bar) menu on Windows |
 | `Escape` | Clear search / selection, or close overlays |
 

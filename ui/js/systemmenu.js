@@ -1,9 +1,13 @@
 import { api } from './api.js';
 import { state } from './state.js';
-import { toast } from './dialogs.js';
+import { toast, showMenu } from './dialogs.js';
 
 function onWindows() {
   return (state.app?.platform || '').toLowerCase() === 'windows';
+}
+
+export function systemMenuAvailable() {
+  return onWindows();
 }
 
 function toMenuItems(items, path) {
@@ -18,7 +22,8 @@ function toMenuItems(items, path) {
     }
     return {
       label: item.label,
-      icon: item.checked ? 'check' : null,
+      image: item.icon ? `data:image/png;base64,${item.icon}` : null,
+      icon: !item.icon && item.checked ? 'check' : null,
       disabled: item.disabled,
       onClick: () => {
         api.shellMenuInvoke(path, item.id).catch((error) => toast(String(error), { type: 'error' }));
@@ -37,4 +42,10 @@ export function systemMenuItem(path, { hidden = false } = {}) {
       return toMenuItems(items, path);
     },
   };
+}
+
+export async function showSystemMenu(path, x, y) {
+  if (!onWindows()) return;
+  const items = await api.shellMenuItems(path);
+  showMenu({ x, y, items: toMenuItems(items, path) });
 }

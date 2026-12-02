@@ -1,6 +1,6 @@
 [package]
 name = "altfileexplorer"
-version = "0.2.26"
+version = "0.2.27"
 description = "A fast, dark, keyboard-first file explorer with smart thumbnails and a folder treemap"
 authors = ["h3rb"]
 license = "MIT"
@@ -61,6 +61,7 @@ windows = { version = "0.62", features = [
     "Win32_System_Console",
     "Win32_System_Threading",
     "Win32_System_WinRT",
+    "Win32_UI_Controls",
     "Win32_UI_Shell",
     "Win32_UI_Shell_Common",
     "Win32_UI_WindowsAndMessaging",

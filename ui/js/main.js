@@ -31,7 +31,7 @@ import { initQueue, renderQueue } from './queue.js';
 import * as palette from './palette.js';
 import { openSettings } from './settings.js';
 import { initUpdates } from './updates.js';
-import { systemMenuItem } from './systemmenu.js';
+import { systemMenuItem, showSystemMenu, systemMenuAvailable } from './systemmenu.js';
 import { isSoundfontEntry } from './sf2.js';
 import { initTerminal, openTerminal, refreshTerminalShortcuts } from './terminal.js';
 import { commandForEvent, isDefaultBinding, isEditingChord, shortcutLabel, shortcutTitle, getBindings, bindingLabel } from './keyboard.js';
@@ -1600,6 +1600,10 @@ function assignBridge() {
     showPlaylist: player.showQueue,
     togglePlayback: player.togglePlay,
     entryMenu,
+    systemMenu: (path, x, y) => {
+      if (!systemMenuAvailable()) return;
+      showSystemMenu(path, x, y).catch((error) => toast(String(error), { type: 'error' }));
+    },
     backgroundMenu,
     navMenu,
     toast,
