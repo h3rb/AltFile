@@ -134,7 +134,9 @@ treemap visualization of any folder — and it builds as a portable executable f
   tree in place, so the current view stays interactive (and navigable) while it is being updated. Completed
   scans are also cached on disk, so returning to a folder — even after a restart — reopens its map instantly;
   a cached map that has not been opened for 15 minutes is shown immediately and re-scanned in the background.
-- **Preview pane** with media thumbnails, file metadata, image dimensions, and text previews (UTF-8/UTF-16).
+- **Preview pane** with media thumbnails, file metadata, image dimensions, and text previews (UTF-8/UTF-16);
+  source files are syntax-highlighted (keywords, types, strings, comments, numbers, preprocessor lines, markup
+  tags and CSS properties).
   Source files also list their related files at the bottom of the pane: what they include (with the include
   path, such as `pgl/pglview.h`) and which nearby files include them, each row jumping to and selecting the target.
   Model files that the software renderer understands (`.stl`, `.obj`, `.ply`, `.3mf`) open in a slowly rotating

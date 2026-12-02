@@ -26,6 +26,7 @@ import { EXPORT_FORMATS, exportFileName, quickExportPath, writeSample } from './
 import { openModal, showMenu, toast } from './dialogs.js';
 import { wireModelPreview, stopModelPreview, isRotatableModel } from './model.js';
 import { loadWave, drawWaveform } from './waveform.js';
+import { highlightCode } from './highlight.js';
 import {
   esc,
   basename,
@@ -387,7 +388,8 @@ function subjectHtml(entry, info, thumb, text, archive, mosaic) {
   if (isText && !info.isDir) {
     if (text && !text.binary) {
       const shown = text.text.length > 14000 ? `${text.text.slice(0, 14000)}\n…` : text.text;
-      textBlock = `<pre class="preview-text">${esc(shown)}</pre>`;
+      const marked = highlightCode(shown, entry.ext);
+      textBlock = `<pre class="preview-text${marked ? ' has-highlight' : ''}">${marked || esc(shown)}</pre>`;
       if (text.truncated || text.text.length > 14000) {
         textBlock += `<div class="preview-note">Preview truncated${text.encoding ? ` · ${esc(text.encoding)}` : ''}</div>`;
       }

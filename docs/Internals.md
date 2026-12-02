@@ -141,6 +141,9 @@ Thumbnails are converted to RGB and encoded as JPEG at quality 84, except ISO au
 
 - **Text** comes from `fsops::text_preview`: up to 96 KB is read (clamped to 2 MB), UTF-16 LE/BE by BOM, UTF-8
   otherwise, with binary detection. The UI displays at most 14,000 characters and marks truncation and encoding.
+  Recognized source extensions are tokenized by [highlight.js](../ui/js/highlight.js) — a single escaped pass over
+  comments, strings, numbers, keywords, types, calls, `#` directives and CSS properties, plus a tag/attribute mode
+  for markup; unknown text stays plain escaped.
 - **Images** are shown at natural size with dimensions. GIFs switch between the still thumbnail and the animated
   original (through the `media` protocol) on hover.
 - **Audio** is decoded by the WebView; [waveform.js](../ui/js/waveform.js) streams peaks and draws the waveform.
@@ -287,6 +290,7 @@ Data locations are documented in the README under **Transparent Footprint**.
 | [keyboard.js](../ui/js/keyboard.js) | Keymap definitions, rebinding and chord capture |
 | [details.js](../ui/js/details.js) | Lazy Details column (counts, pixels, durations, bounds, archive/disc info) |
 | [codeview.js](../ui/js/codeview.js) | Symbol tags, include resolution, arc geometry, related-file helpers |
+| [highlight.js](../ui/js/highlight.js) | Preview syntax highlighting tokenizer |
 | [viz.js](../ui/js/viz.js) | Treemap rendering, caching, drill-down, live refresh |
 | [chipfit.js](../ui/js/chipfit.js) / [mosaic.js](../ui/js/mosaic.js) / [marquee.js](../ui/js/marquee.js) | Filter pill fitting, folder mosaics, rubber-band geometry |
 | [pathcomplete.js](../ui/js/pathcomplete.js) | Path-bar completion |

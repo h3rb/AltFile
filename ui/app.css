@@ -3122,6 +3122,51 @@ body.panning * {
   tab-size: 2;
 }
 
+.tok-com {
+  color: #5f7186;
+  font-style: italic;
+}
+
+.tok-str {
+  color: #9ece6a;
+}
+
+.tok-num {
+  color: #f7768e;
+}
+
+.tok-key {
+  color: #bb9af7;
+}
+
+.tok-type {
+  color: #e0af68;
+}
+
+.tok-fn {
+  color: #7aa2ff;
+}
+
+.tok-lit {
+  color: #ff9e64;
+}
+
+.tok-meta {
+  color: #89ddff;
+}
+
+.tok-tag {
+  color: #f7768e;
+}
+
+.tok-attr {
+  color: #e0af68;
+}
+
+.tok-var {
+  color: #ff9e64;
+}
+
 .preview-note {
   margin-top: 8px;
   padding: 7px 9px;

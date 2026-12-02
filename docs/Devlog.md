@@ -1,11 +1,11 @@
 # Devlog
 
 A chronological record of how Alt File Explorer was built, from an empty repository on 2026-11-03 to the
-current tree. It is reconstructed from the session export kept in `untracked/` (187 requests), the git history
+current tree. It is reconstructed from the session export kept in `untracked/` (189 requests), the git history
 and the published GitHub release notes; every milestone below corresponds to a real commit or release.
 
-**Shape of the project so far:** 187 user requests, 34 commits, 31 tags (`preview`, `v0.1.0`, `v0.2.0`–`v0.2.28`)
-and 30 published releases (including the `preview` pre-release) in four weeks. Development runs in request
+**Shape of the project so far:** 189 user requests, 36 commits, 32 tags (`preview`, `v0.1.0`, `v0.2.0`–`v0.2.29`)
+and 31 published releases (including the `preview` pre-release) in four weeks. Development runs in request
 batches: a feature request or a group of related refinements, then "commit, push, tag, release", which produces
 one broad commit, one annotated tag and one release — carrying five platform assets since `v0.2.8`.
 
@@ -44,6 +44,7 @@ one broad commit, one annotated tag and one release — carrying five platform a
 | `v0.2.26` | 2026-11-30 | `f2bbd47` | Extension-suffixed kind labels and VCS tab tags |
 | `v0.2.27` | 2026-12-01 | `2650a70` | Native shell menu icons at every level and resolved lazy flyouts |
 | `v0.2.28` | 2026-12-02 | `8fe5f42` | Arc opacity and Shift emphasis, plain include callouts, related-files pane, treemap presets |
+| `v0.2.29` | 2026-12-02 | `—` | Syntax-highlighted source previews |
 
 ## 1. Genesis: an empty folder to v0.1.0 (Nov 3–4)
 
@@ -233,6 +234,15 @@ callouts stopped narrating ("includes folder …") in favor of the plain include
 and `Alt`+click on an arc navigates to the target's folder and selects the file. The preview pane then grew a
 **Related files** list at the bottom of source-file previews: what the file includes and which nearby files
 include it, each row jumping to and selecting the target.
+
+## 12. Syntax-aware text previews (v0.2.29, Dec 2)
+
+`v0.2.29` gave the preview pane's text block syntax highlighting. A self-contained tokenizer
+([highlight.js](../ui/js/highlight.js)) replaced the plain escaped `<pre>`: one pass marks comments, strings
+(including triple-quoted and multiline forms), numbers, keywords, types, calls, `#` directives and CSS
+properties, with a separate tag/attribute mode for markup. Configs cover the languages the module summaries
+already recognize plus the common web and config formats, and every token is escaped before insertion. Preview
+snippets stay plain for documentation and unknown text.
 
 ## Recurring patterns
 
@@ -454,6 +464,8 @@ Each row is one user request in the session export; `#` is its position.
 | 185 | v0.2.28 | Arc callouts show `source → include path`; Alt+click reveals the target |
 | 186 | v0.2.28 | Related files list at the bottom of source-file previews |
 | 187 | v0.2.28 | Commit, push, tag, release |
+| 188 | v0.2.29 | Syntax highlighting for source code in the preview pane |
+| 189 | v0.2.29 | Commit, push, tag, release |
 
 ## See also
 
