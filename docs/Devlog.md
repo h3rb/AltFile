@@ -1,11 +1,11 @@
 # Devlog
 
 A chronological record of how Alt File Explorer was built, from an empty repository on 2026-11-03 to the
-current tree. It is reconstructed from the session export kept in `untracked/` (189 requests), the git history
+current tree. It is reconstructed from the session export kept in `untracked/` (195 requests), the git history
 and the published GitHub release notes; every milestone below corresponds to a real commit or release.
 
-**Shape of the project so far:** 189 user requests, 36 commits, 32 tags (`preview`, `v0.1.0`, `v0.2.0`–`v0.2.29`)
-and 31 published releases (including the `preview` pre-release) in four weeks. Development runs in request
+**Shape of the project so far:** 195 user requests, 38 commits, 33 tags (`preview`, `v0.1.0`, `v0.2.0`–`v0.2.30`)
+and 32 published releases (including the `preview` pre-release) in four weeks. Development runs in request
 batches: a feature request or a group of related refinements, then "commit, push, tag, release", which produces
 one broad commit, one annotated tag and one release — carrying five platform assets since `v0.2.8`.
 
@@ -244,7 +244,26 @@ properties, with a separate tag/attribute mode for markup. Configs cover the lan
 already recognize plus the common web and config formats, and every token is escaped before insertion. Preview
 snippets stay plain for documentation and unknown text.
 
+## 13. Middle ellipsis and the preview transport (v0.2.30, Dec 3)
+
+`v0.2.30` changed how long names are cut. Every label that can overflow — grid card names, list rows, tabs,
+breadcrumbs, sidebar entries, queue rows, preview lists and path subtitles — now truncates in the middle
+(`an-extraordinar…nd-going.txt`) instead of at the end, keeping the start and, depending on the mode, the file
+extension or the final path segment visible. A new [midtrunc.js](../ui/js/midtrunc.js) measures with a canvas
+`measureText` in the element's computed font, binary-searches the longest head/tail split that fits, stores the
+original markup (including `<mark>` search highlights) for restore, and mirrors the full text in a tooltip; a
+pane-level `ResizeObserver` and a body `MutationObserver` coalesce re-fits into one animation frame, and a
+`scrollWidth` gate leaves text that already fits untouched.
+
+The preview pane's action row then gained a transport state: while the previewed file is playing, its **Play**
+button turns into **Stop** (a filled square that clears the player and closes its bar, exactly like the bar's
+close button); once the file is paused the button reads **Play** again and resumes from the same position. The
+triangle was drawn a little larger than the square to read at the same optical size, and the button got a fixed
+minimum width so the Loop button after it never shifts when the state flips.
+
 ## Recurring patterns
+
+
 
 **Thumbnails are the product.** Nearly every chapter adds a format: shell images and posters, 3D, archives,
 fonts, HTML, PDF, Markdown, SoundFonts, ISO autorun art, tracker modules, legacy formats. Previews and Details
@@ -466,6 +485,12 @@ Each row is one user request in the session export; `#` is its position.
 | 187 | v0.2.28 | Commit, push, tag, release |
 | 188 | v0.2.29 | Syntax highlighting for source code in the preview pane |
 | 189 | v0.2.29 | Commit, push, tag, release |
+| 190 | v0.2.30 | Long filenames and paths truncate in the middle |
+| 191 | v0.2.30 | Preview Play button switches to Pause while playing |
+| 192 | v0.2.30 | The transport button says Stop instead of Pause |
+| 193 | v0.2.30 | Play glyph sized to match the Stop square |
+| 194 | v0.2.30 | Stop/Play flip must not shift the Loop button |
+| 195 | v0.2.30 | Commit, push, tag, release |
 
 ## See also
 

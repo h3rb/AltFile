@@ -149,7 +149,9 @@ Thumbnails are converted to RGB and encoded as JPEG at quality 84, except ISO au
 - **Audio** is decoded by the WebView; [waveform.js](../ui/js/waveform.js) streams peaks and draws the waveform.
   Clicking it seeks. The same waveform module feeds the player bar.
 - **Video** uses a poster plus an inline `<video>`; preview and player bar stay in sync for the same file, and the
-  timeline scrubs on hover.
+  timeline scrubs on hover. For audio and video previews the action row's **Play** button follows the same
+  `onPlayback` snapshot: **Stop** while the file is the playing queue item (it calls the player's `stopPlayback`,
+  which clears the engine and hides the bar), **Play** while that item is paused (resuming via `togglePlay`).
 - **MIDI** is rendered by the generative synth in [midi.js](../ui/js/midi.js) or, when selected, by the parsed
   SoundFont in [sf2.js](../ui/js/sf2.js). Both feed the normal audio pipeline and produce a rendered waveform.
 - **Tracker modules** are decoded in [tracker.js](../ui/js/tracker.js) and
@@ -302,7 +304,15 @@ Data locations are documented in the README under **Transparent Footprint**.
 | [systemmenu.js](../ui/js/systemmenu.js) | System Menu bridge |
 | [terminal.js](../ui/js/terminal.js) | xterm.js terminal pane |
 | [updates.js](../ui/js/updates.js) | Update check, download progress, install |
+| [midtrunc.js](../ui/js/midtrunc.js) | Middle-ellipsis fitting for names and paths marked with `data-mid` |
 | [icons.js](../ui/js/icons.js) / [util.js](../ui/js/util.js) | Inline SVG icons and formatting/path helpers |
+
+Middle ellipsis ([midtrunc.js](../ui/js/midtrunc.js)): anything carrying `data-mid="name"` or `data-mid="path"`
+is fitted by a `MutationObserver` on child/text changes plus one `ResizeObserver` per pane, coalesced into a
+single animation frame. Widths come from a canvas `measureText` with the element's computed font; a binary
+search picks the longest head/tail split that fits, keeping the extension for names and the last path segment
+for paths. A `scrollWidth` check gates the split so text that already fits is left untouched, the original
+markup (including `<mark>` search highlights) is stored for restore, and the full string is set as a tooltip.
 
 ## Platform differences
 

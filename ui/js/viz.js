@@ -437,7 +437,7 @@ function headerHtml(path) {
   const crumbs = trail
     .map(
       (node, index) =>
-        `<button class="viz-crumb${index === trail.length - 1 ? ' current' : ''}" type="button" data-viz-path="${esc(node.path)}" title="${esc(node.path)}">${esc(node.name)}</button>${index < trail.length - 1 ? `<span class="crumb-sep">${icon('chevronRight', 9)}</span>` : ''}`
+        `<button class="viz-crumb${index === trail.length - 1 ? ' current' : ''}" type="button" data-mid="name" data-viz-path="${esc(node.path)}" title="${esc(node.path)}">${esc(node.name)}</button>${index < trail.length - 1 ? `<span class="crumb-sep">${icon('chevronRight', 9)}</span>` : ''}`
     )
     .join('');
 
@@ -465,7 +465,7 @@ function progressHtml(partial) {
     <div class="viz-progress" id="viz-progress">
       ${icon('loader', 14, 'spin')}
       <span class="progress-text">Scanning ${humanCount(partial?.scanned || 0)} items · ${humanSize(partial?.bytes || 0)}</span>
-      <span class="progress-path">${esc(partial?.current || '')}</span>
+      <span class="progress-path" data-mid="path">${esc(partial?.current || '')}</span>
       <button class="icon-btn tiny" type="button" data-action="viz-cancel" title="Stop scan">${icon('x', 12)}</button>
     </div>`;
 }
@@ -525,7 +525,7 @@ function barRow(name, bytes, total, color, files) {
   return `
     <div class="bar-row">
       <div class="bar-head">
-        <span class="bar-name">${esc(name)}</span>
+        <span class="bar-name" data-mid="name">${esc(name)}</span>
         <span class="bar-value">${humanSize(bytes)}${files != null ? ` · ${humanCount(files)}` : ''}</span>
       </div>
       <div class="bar-track"><div class="bar-fill" style="width:${width.toFixed(1)}%;background:${color}"></div></div>
@@ -618,7 +618,7 @@ function largestFilesCard(result, focus) {
       (file) => `
         <div class="big-file" data-action="viz-reveal" data-path="${esc(file.path)}" title="Reveal ${esc(file.name)}">
           ${kindIcon(kindForExt(file.ext), 14)}
-          <span class="bf-name">${esc(file.name)}</span>
+          <span class="bf-name" data-mid="name">${esc(file.name)}</span>
           <span class="bf-size">${humanSize(file.size)}</span>
         </div>`
     )

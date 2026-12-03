@@ -45,8 +45,8 @@ function rowHtml(item) {
     <article class="op-row status-${item.status}">
       <span class="op-icon">${icon(meta.icon, 16)}</span>
       <div class="op-main">
-        <div class="op-title">${esc(item.title)}<span class="op-kind">${meta.label}</span></div>
-        ${item.detail ? `<div class="op-detail">${esc(item.detail)}</div>` : ''}
+        <div class="op-title"><span class="op-name" data-mid="name">${esc(item.title)}</span><span class="op-kind">${meta.label}</span></div>
+        ${item.detail ? `<div class="op-detail" data-mid="path">${esc(item.detail)}</div>` : ''}
         ${progressHtml(item)}
         ${item.error ? `<div class="op-error">${esc(item.error)}</div>` : ''}
       </div>

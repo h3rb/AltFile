@@ -31,6 +31,7 @@ import { initQueue, renderQueue } from './queue.js';
 import * as palette from './palette.js';
 import { openSettings } from './settings.js';
 import { initUpdates } from './updates.js';
+import { initMidTruncation } from './midtrunc.js';
 import { systemMenuItem, showSystemMenu, systemMenuAvailable } from './systemmenu.js';
 import { isSoundfontEntry } from './sf2.js';
 import { initTerminal, openTerminal, refreshTerminalShortcuts } from './terminal.js';
@@ -150,7 +151,7 @@ function renderTabs() {
       return `
         <div class="tab${tab.id === state.activeId ? ' active' : ''}" data-tab-id="${esc(tab.id)}" role="tab" aria-selected="${tab.id === state.activeId}" title="${esc(title)}">
           <span class="tab-icon">${icon(queueTab ? 'clock' : 'folder', 13)}${vcsTag}</span>
-          <span class="tab-name">${esc(label)}</span>
+          <span class="tab-name" data-mid="name">${esc(label)}</span>
           <button class="tab-close" type="button" data-close-tab="${esc(tab.id)}" aria-label="Close tab" title="${esc(shortcutTitle('Close tab', 'closeTab'))}">${icon('x', 11)}</button>
         </div>`;
     })
@@ -176,7 +177,7 @@ function renderPathbar() {
   crumbs.innerHTML = list
     .map(
       (part, index) =>
-        `<button class="crumb${index === list.length - 1 ? ' current' : ''}" type="button" data-path="${esc(part.path)}" title="${esc(part.path)}">${esc(part.label)}</button>${index < list.length - 1 ? `<span class="crumb-sep">${icon('chevronRight', 9)}</span>` : ''}`
+        `<button class="crumb${index === list.length - 1 ? ' current' : ''}" type="button" data-mid="name" data-path="${esc(part.path)}" title="${esc(part.path)}">${esc(part.label)}</button>${index < list.length - 1 ? `<span class="crumb-sep">${icon('chevronRight', 9)}</span>` : ''}`
     )
     .join('');
   if (input && input.hidden) input.value = tab.path;
@@ -1653,6 +1654,7 @@ async function boot() {
   ops.initOps();
   initQueue();
   bindStaticEvents();
+  initMidTruncation();
   listenFilesystem();
   renderChrome();
   preview.renderPreview();

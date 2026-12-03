@@ -9,6 +9,10 @@ treemap visualization of any folder — and it builds as a portable executable f
 - **Dark UI** with grid and list views, tabs, breadcrumbs, sidebar places, bookmarks, and a details pane.
   The accent hue is adjustable in **Settings → Appearance → Theme**; every accent-tinted surface follows the
   slider, while the default position keeps the original teal exactly.
+- **Middle ellipsis**: a name or path that does not fit its card, list row, tab, breadcrumb, sidebar entry,
+  queue row or preview list is cut in the middle (`an-extraordinar…nd-going.txt`, `…\Experiments\alt…\files.js`)
+  instead of at the end. The start and the tail stay visible — the file extension or the last path segment is
+  preserved — so files that share a prefix still differ where it matters. The full text is shown as a tooltip.
 - **Network shares** appear in a `Network` group under *This PC* on Windows: the sidebar asks both the
   network browse list and the shell Network folder, so it finds machines the other source misses (and
   shares the browse list shows but the shell hides). Entries open the UNC path like any other folder, and
@@ -151,7 +155,10 @@ treemap visualization of any folder — and it builds as a portable executable f
   the timeline; and a persistent player with a queue you can fill from the preview pane, context menu,
   or command palette (`Space` toggles playback). When the file open in the preview is playing, the
   preview's own video follows the player — starting, pausing, and staying in sync — and scrubbing the
-  preview timeline seeks the player. While audio plays, the shading on grid thumbnails pulses subtly to
+  preview timeline seeks the player. While the file is playing, the preview's **Play** button turns into
+  **Stop**, which ends playback and closes the player bar, exactly like the bar's close button; once the
+  file is paused it reads **Play** again and resumes from the same position. While audio plays, the
+  shading on grid thumbnails pulses subtly to
   the beat (Web Audio analyser; disabled when the system asks for reduced motion), and the playing file's
   card shows a live spectrum/oscilloscope overlay fed by the same analyser. Loop playback is on by default:
   when a file ends it repeats, and turning Loop off lets playback advance to the next item as before. Toggle

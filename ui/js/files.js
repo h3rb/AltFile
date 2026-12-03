@@ -602,7 +602,7 @@ function cardHtml(entry, index) {
         ${churn ? `<span class="git-churn" title="${esc(syncNote || churn)}">${esc(churn)}</span>` : ''}
         ${entry.kind === 'shortcut' ? `<span class="shortcut-mark" title="Shortcut">${icon('link', 11)}</span>` : ''}
       </div>
-      <div class="card-name">${nameHtml(entry)}</div>
+      <div class="card-name" data-mid="name">${nameHtml(entry)}</div>
       <div class="card-meta">
         <span class="kind-label" style="--kind-color:${color}">${esc(entryKindLabelExt(entry))}</span>
         <span class="dot">·</span>
@@ -623,8 +623,8 @@ function rowHtml(entry, index) {
   if (state.focusIndex === index) classes.push('focused');
   const wave = rowWaveHtml(entry);
   const nameBlock = wave
-    ? `<span class="row-name-wrap">${wave}<span class="row-name">${nameHtml(entry)}</span></span>`
-    : `<span class="row-name">${nameHtml(entry)}</span>`;
+    ? `<span class="row-name-wrap">${wave}<span class="row-name" data-mid="name">${nameHtml(entry)}</span></span>`
+    : `<span class="row-name" data-mid="name">${nameHtml(entry)}</span>`;
   return `
     <div class="${classes.join(' ')}" data-path="${esc(entry.path)}" data-index="${index}" title="${esc(entry.path)}">
       <div class="cell-name">
@@ -650,7 +650,7 @@ function resultHtml(entry, index) {
         <span class="row-icon" style="--kind-color:${color}">${kindIcon(entry.kind, 16)}</span>
         <span class="row-name">${nameHtml(entry)}</span>
       </div>
-      <div class="result-path">${esc(parent)}</div>
+      <div class="result-path" data-mid="path">${esc(parent)}</div>
       <div class="result-size">${entry.isDir ? '—' : esc(humanSize(entry.size))}</div>
       <div class="result-date">${esc(fmtDate(entry.modified))}</div>
     </div>`;
@@ -1567,7 +1567,7 @@ function observeDisc() {
 function archiveRowHtml(name) {
   const clean = name.replace(/\/+$/, '');
   const base = clean.slice(clean.lastIndexOf('/') + 1) || clean;
-  return `<div class="archive-row">${icon(name.endsWith('/') ? 'folder' : 'fileText', 9)}<span>${esc(base)}</span></div>`;
+  return `<div class="archive-row">${icon(name.endsWith('/') ? 'folder' : 'fileText', 9)}<span data-mid="name">${esc(base)}</span></div>`;
 }
 
 function applyArchive(el, summary) {

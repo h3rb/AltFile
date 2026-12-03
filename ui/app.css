@@ -3106,6 +3106,13 @@ body.panning * {
   color: var(--accent);
 }
 
+/* Play and Stop differ in label and icon width; a fixed minimum keeps the
+   buttons after it from shifting when the state flips. */
+.mini-btn.preview-play {
+  min-width: 62px;
+  justify-content: center;
+}
+
 .preview-text {
   margin-top: 12px;
   max-height: 320px;
@@ -4092,6 +4099,8 @@ body.panning * {
 }
 
 .palette-item .p-sub {
+  display: inline-block;
+  max-width: 100%;
   margin-top: 1px;
   color: var(--dim);
   font-size: 10px;
@@ -5455,6 +5464,12 @@ body.panning * {
   white-space: nowrap;
 }
 
+.op-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
 .op-kind {
   flex: none;
   font-size: 9.5px;
@@ -5570,4 +5585,10 @@ body.panning * {
 @keyframes queue-slide {
   0% { transform: translateX(-100%); }
   100% { transform: translateX(300%); }
+}
+
+/* Middle-ellipsis labels are truncated in JS (midtrunc.js); clip any residual
+   overflow so a late layout pass never paints a second, end-side ellipsis. */
+[data-mid][data-mid][data-mid] {
+  text-overflow: clip;
 }

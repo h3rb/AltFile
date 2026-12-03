@@ -298,6 +298,10 @@ function buildResults(query) {
   return groups;
 }
 
+function pathLike(text) {
+  return /[\\/]/.test(text) || /^[A-Za-z]:/.test(text);
+}
+
 function iconHtml(item) {
   return item.kind ? kindIcon(item.kind, 15) : icon(item.icon || 'file', 15);
 }
@@ -319,7 +323,7 @@ function render() {
           <span class="p-icon">${iconHtml(item)}</span>
           <span class="p-main">
             <span class="p-label">${esc(item.label)}</span>
-            ${item.sub ? `<span class="p-sub">${esc(item.sub)}</span>` : ''}
+            ${item.sub ? `<span class="p-sub"${pathLike(item.sub) ? ' data-mid="path"' : ''}>${esc(item.sub)}</span>` : ''}
           </span>
           <span class="p-enter">${icon('cornerUpLeft', 12)}</span>
         </button>`);

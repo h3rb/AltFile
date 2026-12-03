@@ -16,7 +16,7 @@ import {
 } from './files.js';
 import { packMosaic, mosaicHtml } from './mosaic.js';
 import { icon, kindIcon } from './icons.js';
-import { playEntry, addToPlaylist, onPlayback, seekPlayback, isLooping, setLoop, setActiveSoundFont, soundfontLabel } from './player.js';
+import { playEntry, addToPlaylist, onPlayback, seekPlayback, togglePlay, stopPlayback, isLooping, setLoop, setActiveSoundFont, soundfontLabel } from './player.js';
 import { fontTileHtml, observeFontTiles } from './fonts.js';
 import { isSoundfontEntry, soundfontTileHtml, observeSoundfontTiles, soundfontMeta, loadSoundfont } from './sf2.js';
 import { isMidiPath, renderMidi } from './midi.js';
@@ -47,6 +47,7 @@ import {
 const MEDIA_KINDS = new Set(['audio', 'video']);
 
 let stopPlaybackMirror = null;
+let stopActionMirror = null;
 
 function metaRow(key, value, mono = false) {
   if (value === null || value === undefined || value === '') return '';
@@ -132,7 +133,7 @@ function actionsHtml(entry, info) {
     const kind = esc(info.kind);
     const looping = isLooping();
     return `
-      <button class="mini-btn primary" type="button" data-action="play" data-path="${path}" data-kind="${kind}">${icon('play', 13)} Play</button>
+      <button class="mini-btn primary preview-play" type="button" data-action="play" data-path="${path}" data-kind="${kind}">${icon('play', 15)} Play</button>
       <button class="mini-btn${looping ? ' active' : ''}" type="button" data-action="loop" aria-pressed="${looping}" title="Loop current file: ${looping ? 'on' : 'off'}">${icon('repeat', 13)} Loop</button>
       <button class="mini-btn" type="button" data-action="playlist-add" data-path="${path}" data-kind="${kind}">${icon('playlist', 13)} Add to playlist</button>
       <button class="mini-btn" type="button" data-action="reveal" data-path="${path}">${icon('external', 13)} Reveal</button>
@@ -159,6 +160,21 @@ function actionsHtml(entry, info) {
     <button class="mini-btn primary" type="button" data-action="open" data-path="${path}">${icon('open', 13)} Open</button>
     <button class="mini-btn" type="button" data-action="reveal" data-path="${path}">${icon('external', 13)} Reveal</button>
     <button class="mini-btn" type="button" data-action="copy-path" data-path="${path}">${icon('copy', 13)} Copy path</button>`;
+}
+
+// The Play button mirrors the player bar: Stop while this file is playing
+// (stopping clears the player like the bar's close button), and Play — which
+// resumes in place — while it is the current queue item but paused.
+function syncPlayAction(body, entry, snapshot) {
+  const button = body.querySelector('.preview-actions [data-action="play"]');
+  if (!button) return;
+  const same = Boolean(snapshot.path) && snapshot.path.toLowerCase() === entry.path.toLowerCase();
+  const action = same ? (snapshot.playing ? 'stop' : 'resume') : 'play';
+  if (button.dataset.state === action) return;
+  button.dataset.state = action;
+  const stop = action === 'stop';
+  // The play triangle reads smaller than the stop square in the same box.
+  button.innerHTML = `${icon(stop ? 'stop' : 'play', stop ? 13 : 15)} ${stop ? 'Stop' : 'Play'}`;
 }
 
 function audioMediaHtml(entry, info) {
@@ -229,7 +245,7 @@ function archivePreviewHtml(summary) {
   const rows = summary.top
     .map((name) => {
       const dir = name.endsWith('/');
-      return `<li class="${dir ? 'is-dir' : ''}">${icon(dir ? 'folder' : 'fileText', 11)}<span>${esc(name)}</span></li>`;
+      return `<li class="${dir ? 'is-dir' : ''}">${icon(dir ? 'folder' : 'fileText', 11)}<span data-mid="name">${esc(name)}</span></li>`;
     })
     .join('');
   const parts = [
@@ -413,7 +429,7 @@ function relatedRow(item, note) {
   return `
     <button class="related-item" type="button" data-action="reveal-related" data-path="${esc(item.path)}" title="Show in folder">
       <span class="row-icon" style="--kind-color:${kindColor(kind)}">${kindIcon(kind, 14)}</span>
-      <span class="related-name">${esc(item.label || item.name)}</span>
+      <span class="related-name" data-mid="name">${esc(item.label || item.name)}</span>
       <span class="related-note">${esc(note)}</span>
     </button>`;
 }
@@ -448,7 +464,7 @@ function multiHtml(entries) {
       (entry) => `
         <div class="preview-list-item">
           <span class="row-icon" style="--kind-color:${kindColor(entry.kind)}">${kindIcon(entry.kind, 15)}</span>
-          <span>${esc(entry.name)}</span>
+          <span data-mid="name">${esc(entry.name)}</span>
         </div>`
     )
     .join('');
@@ -471,6 +487,8 @@ function teardownMedia(container) {
   stopModelPreview();
   stopPlaybackMirror?.();
   stopPlaybackMirror = null;
+  stopActionMirror?.();
+  stopActionMirror = null;
   stopAudition();
   for (const video of container.querySelectorAll('video')) {
     try {
@@ -526,7 +544,7 @@ function fillSoundBank(el, entry, result) {
           (s, i) => `
         <button type="button" class="sb-row" data-bank-index="${i}" title="Play ${esc(s.name)} once">
           <span class="sb-play">${icon('play', 11)}</span>
-          <span class="sb-name">${esc(s.name)}</span>
+          <span class="sb-name" data-mid="name">${esc(s.name)}</span>
           <span class="sb-len">${sampleLength(s.frames, s.rate)}</span>
         </button>`
         )
@@ -1260,6 +1278,13 @@ export function renderPreview() {
       if (token !== state.preview.token) return;
 
       body.innerHTML = subjectHtml(entry, info, thumb, text, archive, mosaic);
+      if (!info.isDir && MEDIA_KINDS.has(info.kind)) {
+        stopActionMirror?.();
+        stopActionMirror = onPlayback((snapshot) => {
+          if (token !== state.preview.token) return;
+          syncPlayAction(body, entry, snapshot);
+        });
+      }
       wireFolderMosaic(body, mosaic);
       observeFontTiles(body);
       const media = body.querySelector('.preview-media img');
@@ -1319,7 +1344,9 @@ function onPreviewClick(event) {
   } else if (action === 'open') {
     app.openPath?.(path);
   } else if (action === 'play') {
-    playEntry({ path, name: basename(path), kind: button.dataset.kind });
+    if (button.dataset.state === 'stop') stopPlayback();
+    else if (button.dataset.state === 'resume') togglePlay();
+    else playEntry({ path, name: basename(path), kind: button.dataset.kind });
   } else if (action === 'loop') {
     setLoop();
   } else if (action === 'playlist-add') {

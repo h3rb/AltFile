@@ -32,7 +32,7 @@ function navItem({ path, name, meta = '', iconName = 'folder', active = false, r
     <div class="drive-wrap">
       <button class="nav-item${active ? ' active' : ''}${offline ? ' offline' : ''}" type="button" data-path="${esc(path)}" title="${esc(title || path)}">
         ${icon(iconName, 15)}
-        <span class="nav-name">${esc(name)}</span>
+        <span class="nav-name" data-mid="name">${esc(name)}</span>
         ${meta ? `<span class="nav-meta">${esc(meta)}</span>` : ''}
         ${removable ? `<span class="nav-remove" role="button" tabindex="0" data-bookmark="${esc(bookmarkId)}" title="Remove bookmark">${icon('x', 11)}</span>` : ''}
       </button>
@@ -58,7 +58,7 @@ function playlistTracks(playlist) {
       return `
         <button class="playlist-track${active ? ' active' : ''}" type="button" data-track-playlist-id="${esc(playlist.id)}" data-track-index="${index}" title="${esc(item.path)}">
           ${icon(item.kind === 'video' ? 'video' : 'music', 13)}
-          <span class="nav-name">${esc(item.name)}</span>
+          <span class="nav-name" data-mid="name">${esc(item.name)}</span>
         </button>`;
     })
     .join('')}</div>`;
@@ -72,7 +72,7 @@ function playlistItem(playlist) {
     <div class="drive-wrap">
       <button class="nav-item${active ? ' active' : ''}" type="button" data-playlist-id="${esc(playlist.id)}" aria-expanded="${expanded}" title="${esc(playlist.name)} — ${count} item${count === 1 ? '' : 's'}">
         ${icon('playlist', 15)}
-        <span class="nav-name">${esc(playlist.name)}</span>
+        <span class="nav-name" data-mid="name">${esc(playlist.name)}</span>
         <span class="nav-meta">${count}</span>
       </button>
       ${expanded ? playlistTracks(playlist) : ''}

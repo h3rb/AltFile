@@ -364,8 +364,8 @@ function renderQueue() {
         <div class="pq-item${active ? ' active' : ''}" data-queue-index="${index}">
           <span class="pq-icon">${icon(item.kind === VIDEO ? 'video' : 'music', 14)}</span>
           <span class="pq-text">
-            <span class="pq-name">${esc(item.name)}</span>
-            <span class="pq-sub">${esc(dirname(item.path) || item.path)}</span>
+            <span class="pq-name" data-mid="name">${esc(item.name)}</span>
+            <span class="pq-sub" data-mid="path">${esc(dirname(item.path) || item.path)}</span>
           </span>
           ${active ? '<span class="pq-now">playing</span>' : ''}
           <button class="pq-remove" type="button" data-queue-remove="${index}" title="Remove from playlist" aria-label="Remove from playlist">${icon('x', 11)}</button>
@@ -784,7 +784,7 @@ function clearEngine() {
   state.media.playing = false;
 }
 
-function stopPlayback() {
+export function stopPlayback() {
   if (!engine) return;
   clearEngine();
   queueOpen = false;
@@ -850,8 +850,8 @@ export function initPlayer() {
       <div class="player-now">
         <span class="player-art empty" data-player-art></span>
         <span class="player-now-text">
-          <span class="player-name" data-player-name>Playlist</span>
-          <span class="player-sub" data-player-sub></span>
+          <span class="player-name" data-mid="name" data-player-name>Playlist</span>
+          <span class="player-sub" data-mid="path" data-player-sub></span>
         </span>
       </div>
       <div class="player-controls">
