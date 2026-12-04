@@ -9,6 +9,8 @@ treemap visualization of any folder — and it builds as a portable executable f
 - **Dark UI** with grid and list views, tabs, breadcrumbs, sidebar places, bookmarks, and a details pane.
   The accent hue is adjustable in **Settings → Appearance → Theme**; every accent-tinted surface follows the
   slider, while the default position keeps the original teal exactly.
+- **Tab reordering**: drag any tab along the strip to move it — the tabs under the cursor slide aside as you
+  go, and the order is saved with the session. Middle-clicking a tab closes it.
 - **Middle ellipsis**: a name or path that does not fit its card, list row, tab, breadcrumb, sidebar entry,
   queue row or preview list is cut in the middle (`an-extraordinar…nd-going.txt`, `…\Experiments\alt…\files.js`)
   instead of at the end. The start and the tail stay visible — the file extension or the last path segment is
@@ -212,6 +214,10 @@ treemap visualization of any folder — and it builds as a portable executable f
   something is queued, and can also be reached from **More actions → File operations**. Operations run one at
   a time with a live progress bar and per-item result; finished entries can be cleared, and the tab survives
   restarts like any other tab.
+- **Playlist browser**: **More actions → Playlist browser** opens a tab listing every saved playlist as an
+  accordion. Expand a playlist to play or trim its tracks, click its name to rename it in place, drag it by
+  the handle to reorder the list, and export it as a standard M3U file. **New playlist** creates one and
+  starts the rename, and the tab survives restarts like any other tab.
 - **Legacy formats**: **Settings → Browsing → Support Legacy File Formats** (on by default) natively identifies
   classic Atari 8-bit formats, plus Commodore SID, NES NSF and ARC/LZH/LZW archives, by reading their contents,
   so only files that pass a format check are grouped. Identified files join a **Legacy** filter and show their
@@ -243,7 +249,9 @@ treemap visualization of any folder — and it builds as a portable executable f
   checks and downloads stay quiet and can be retried there.
 - **Portable mode**: place `portable.txt` next to the executable and settings, session, and thumbnails are kept
   in a `data` folder beside it. On Windows the WebView2 profile moves there too.
-- **Session restore**: tabs, bookmarks, recent folders, thumbnail size, panel state, the playlist, and saved playlists persist across runs.
+- **Session restore**: tabs (including the active one), bookmarks, recent folders, thumbnail size, panel state,
+  the playlist, and saved playlists persist across runs. **Settings → Reopen at last position and size** (on by
+  default) also restores the window where it was last moved, resized or maximized.
 
 ## Supported file types
 
@@ -439,9 +447,9 @@ Everything the app writes lives in one of two places, chosen at startup:
   location.
 
 Within that footprint every file has a clear purpose: `settings.json` is the saved session (tabs, bookmarks,
-recent folders, keybindings, playback queue and playlists, appearance and browsing preferences), `thumbnails/` is
-a regenerable cache capped at 512 MB, and `viz-cache/` is a regenerable treemap cache. Deleting any of it only
-loses state or caches that the app rebuilds.
+recent folders, keybindings, playback queue and playlists, appearance and browsing preferences, and the last
+window bounds when the reopen toggle is on), `thumbnails/` is a regenerable cache capped at 512 MB, and
+`viz-cache/` is a regenerable treemap cache. Deleting any of it only loses state or caches that the app rebuilds.
 
 Nothing else on the system is modified. The only registry writes are the optional per-user **Explore in AltFile**
 context-menu entries, installed and removed by the Settings button. There is no telemetry and no background

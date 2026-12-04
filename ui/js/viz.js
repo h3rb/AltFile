@@ -173,7 +173,7 @@ export function ensureViz() {
 // Watches the folder currently shown in the treemap; stops when the viz view is left.
 export function syncVizWatch() {
   const tab = activeTab();
-  const desired = tab && tab.view === 'viz' ? state.viz.scanPath || tab.path || null : null;
+  const desired = tab && tab.kind === 'folder' && tab.view === 'viz' ? state.viz.scanPath || tab.path || null : null;
   if (desired === state.viz.watchPath) return;
   state.viz.watchPath = desired;
   api.vizWatch(desired).catch(() => {});

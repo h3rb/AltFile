@@ -8,6 +8,7 @@ import { setModelSpin } from './model.js';
 import { setLoop, setActiveSoundFont, soundfontLabel } from './player.js';
 import { renderViz, refreshViz } from './viz.js';
 import { checkForUpdates, installUpdate, onUpdate, updateInfo } from './updates.js';
+import { captureWindowBounds } from './winbounds.js';
 
 import { COMMANDS, eventBinding, getBindings, bindingLabel, isCustomized, setBinding, resetBinding, resetBindings } from './keyboard.js';
 
@@ -243,6 +244,15 @@ function settingsHtml() {
         </div>
         <div class="setting-control">
           <input type="checkbox" id="settings-show-playlists"${state.showPlaylists ? ' checked' : ''}>
+        </div>
+      </div>
+      <div class="setting-row">
+        <div class="setting-main">
+          <div class="setting-label">Reopen at last position and size</div>
+          <div class="setting-desc">When the app starts, restore the window where it was when you last moved, resized, or maximized it. Open tabs are always restored.</div>
+        </div>
+        <div class="setting-control">
+          <input type="checkbox" id="settings-reopen-window"${state.reopenLastWindow ? ' checked' : ''}>
         </div>
       </div>
     </div>
@@ -574,6 +584,12 @@ export function openSettings() {
     state.showPlaylists = event.target.checked;
     scheduleSave();
     app.renderSidebar?.();
+  });
+
+  body.querySelector('#settings-reopen-window')?.addEventListener('change', (event) => {
+    state.reopenLastWindow = event.target.checked;
+    scheduleSave();
+    if (state.reopenLastWindow) captureWindowBounds();
   });
 
   body.querySelector('#settings-hidden')?.addEventListener('change', (event) => {

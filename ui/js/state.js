@@ -48,6 +48,8 @@ export const state = {
   soundFont: null,
   themeHue: DEFAULT_HUE,
   showPlaylists: false,
+  reopenLastWindow: true,
+  windowBounds: null,
   selectedPlaylistId: null,
   clipboard: { paths: [], cut: false },
   preview: { open: true, token: 0 },
@@ -80,14 +82,17 @@ export const state = {
 
 export const app = {};
 
+const TAB_KINDS = new Set(['queue', 'playlists']);
+
 export function createTab(path, extra = {}) {
   const view = ['grid', 'list', 'viz'].includes(extra.view) ? extra.view : 'grid';
-  const kind = extra.kind === 'queue' ? 'queue' : 'folder';
+  const kind = TAB_KINDS.has(extra.kind) ? extra.kind : 'folder';
+  const basePath = kind === 'folder' ? path : '';
   return {
     id: uid(),
     kind,
-    path: kind === 'queue' ? '' : path,
-    history: [kind === 'queue' ? '' : path],
+    path: basePath,
+    history: [basePath],
     index: 0,
     view,
     sort: extra.sort || { key: 'name', dir: 1 },
@@ -156,6 +161,22 @@ function normalizeSort(sort) {
   };
 }
 
+function normalizeWindowBounds(bounds) {
+  if (!bounds || typeof bounds !== 'object') return null;
+  const width = Number(bounds.width);
+  const height = Number(bounds.height);
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    return bounds.maximized === true ? { maximized: true } : null;
+  }
+  return {
+    x: Number.isFinite(Number(bounds.x)) ? Math.round(Number(bounds.x)) : 0,
+    y: Number.isFinite(Number(bounds.y)) ? Math.round(Number(bounds.y)) : 0,
+    width: Math.round(width),
+    height: Math.round(height),
+    maximized: bounds.maximized === true,
+  };
+}
+
 export async function loadSession() {
   let saved = null;
   try {
@@ -199,6 +220,8 @@ export async function loadSession() {
     state.supportLegacy = saved.supportLegacy !== false;
     state.soundFont = typeof saved.soundFont === 'string' && saved.soundFont ? saved.soundFont : null;
     state.showPlaylists = saved.showPlaylists === true;
+    state.reopenLastWindow = saved.reopenLastWindow !== false;
+    state.windowBounds = normalizeWindowBounds(saved.windowBounds);
     if (Number.isFinite(saved.themeHue)) {
       state.themeHue = ((saved.themeHue % 360) + 360) % 360;
     }
@@ -228,11 +251,11 @@ export async function loadSession() {
     if (Array.isArray(saved.tabs)) {
       for (const savedTab of saved.tabs) {
         if (!savedTab || typeof savedTab.path !== 'string') continue;
-        const isQueue = savedTab.kind === 'queue';
-        if (!savedTab.path && !isQueue) continue;
+        const kind = savedTab.kind === 'queue' || savedTab.kind === 'playlists' ? savedTab.kind : 'folder';
+        if (!savedTab.path && kind === 'folder') continue;
         state.tabs.push(
           createTab(savedTab.path, {
-            kind: isQueue ? 'queue' : 'folder',
+            kind,
             view: savedTab.view,
             sort: normalizeSort(savedTab.sort),
             filter: typeof savedTab.filter === 'string' ? savedTab.filter : 'all',
@@ -283,6 +306,8 @@ export function captureSession() {
     soundFont: state.soundFont,
     themeHue: state.themeHue,
     showPlaylists: state.showPlaylists,
+    reopenLastWindow: state.reopenLastWindow,
+    windowBounds: state.windowBounds,
     selectedPlaylistId: state.selectedPlaylistId,
     previewOpen: state.preview.open,
     mediaQueue: state.media.queue

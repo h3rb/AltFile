@@ -1097,7 +1097,7 @@ export function updateStatus() {
   const hintEl = document.getElementById('status-hint');
   const sizeEl = document.getElementById('status-size');
   const tab = activeTab();
-  if (!tab || tab.kind === 'queue') return;
+  if (!tab || tab.kind !== 'folder') return;
 
   const items = state.visibleEntries;
   const selected = selectedEntries();
@@ -2725,7 +2725,7 @@ export function initFiles() {
 export async function refreshFiles({ silent = false } = {}) {
   const tab = activeTab();
   if (!tab) return false;
-  if (tab.kind === 'queue') return true;
+  if (tab.kind !== 'folder') return true;
   const token = ++state.loadToken;
 
   if (!silent) {

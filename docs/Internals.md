@@ -26,11 +26,16 @@ The split of responsibilities is strict:
    focuses the running window instead of opening a new one.
 5. Registers the `thumb`, `media`, `font` and `page` protocols.
 6. Resolves the data directories, creates `AppState`, and prunes the thumbnail cache on a background thread.
+   The window is created hidden (`visible: false`); setup applies the saved bounds from `settings.json`
+   through `settings::restore_window_bounds` (size, then position if it still overlaps a monitor, then
+   maximize) and only then shows and focuses it.
 7. On Windows, starts the drive watcher (`fsops::watch_drives`).
 
 The frontend boots from [index.html](../ui/index.html) → [main.js](../ui/js/main.js), which loads settings/session
 in [state.js](../ui/js/state.js), renders the sidebar, opens the last tabs, starts watchers and wires keyboard
-dispatch.
+dispatch. [winbounds.js](../ui/js/winbounds.js) subscribes to `onMoved`/`onResized` and writes the window's
+physical position and inner size into the session (debounced; skipped while maximized or minimized) whenever
+**Settings → Reopen at last position and size** is on.
 
 `AppState` ([lib.rs](../src-tauri/src/lib.rs)) holds the data directory, the thumbnail directory, the portable
 flag, the visualization generation counter, the directory watcher handles and the pending launch path.
@@ -168,7 +173,10 @@ Thumbnails are converted to RGB and encoded as JPEG at quality 84, except ISO au
   pane lists them below the metadata; each row calls `revealPath`, which navigates to the target's folder and
   selects it. The same resolution powers the include arcs and their `Alt`+click.
 - **Playlists and queue** live in [player.js](../ui/js/player.js); loop, volume and queue state are part of the
-  saved session.
+  saved session. The playlist browser tab ([playlistbrowser.js](../ui/js/playlistbrowser.js)) renders every saved
+  playlist as an accordion with inline rename, handle-drag reordering, per-track removal and M3U export. Its
+  mutations go through the player helpers (`renamePlaylist`, `removePlaylistTrack`, `deletePlaylistById`) so the
+  queue, sidebar and player bar stay in sync.
 
 ## Archives, extracts and discs
 
@@ -238,6 +246,10 @@ view ([queue.js](../ui/js/queue.js)) renders it in a dedicated tab. Copy/move us
 delegates to `archive_extract`. Long operations report progress through `op:progress`. Rename, new folder,
 properties, reveal and open stay synchronous commands.
 
+Tabs carry a `kind` of `folder`, `queue` or `playlists`. Non-folder tabs have an empty path and history,
+skip directory listing and status calculations in [files.js](../ui/js/files.js), and are dispatched by
+`applyView` in [main.js](../ui/js/main.js) to their own pane; the session stores the kind so the tab restores.
+
 ## Windows-specific systems
 
 - [shellmenu.rs](../src-tauri/src/shellmenu.rs) enumerates `IContextMenu` verbs (including submenus and shell
@@ -267,8 +279,10 @@ destroyed.
 [settings.rs](../src-tauri/src/settings.rs) reads and writes `<data>/settings.json` with a temp-file + rename so a
 crash cannot leave a half-written file. The single file holds the whole snapshot built by `captureSession` in
 [state.js](../ui/js/state.js): keybindings, tabs, bookmarks, recent folders, hidden devices, playback and playlist
-state, preview preferences and the legacy-format toggle. Saving is debounced and best-effort; a failed save never
-interrupts browsing.
+state, preview preferences, the legacy-format toggle, the reopen-window toggle and the last window bounds.
+Saving is debounced and best-effort; a failed save never interrupts browsing. `settings.rs` also contains the
+startup restore: bounds outside 320–20000 px are ignored, a position that no longer overlaps any monitor is
+replaced by centering, and maximize is applied last.
 
 [export.rs](../src-tauri/src/export.rs) writes the two user-chosen outputs: validated PNG bytes for treemap
 exports and arbitrary base64 bytes for tracker sample exports.
@@ -279,12 +293,13 @@ Data locations are documented in the README under **Transparent Footprint**.
 
 | Module | Responsibility |
 | --- | --- |
-| [main.js](../ui/js/main.js) | Bootstrap, tab/navigation model, command dispatch, keyboard routing, overlays |
+| [main.js](../ui/js/main.js) | Bootstrap, tab/navigation model (including pointer-drag tab reordering), command dispatch, keyboard routing, overlays |
 | [state.js](../ui/js/state.js) | Global state, settings/session load and debounced save |
 | [api.js](../ui/js/api.js) | Command wrappers, protocol URL builders, event listening |
 | [files.js](../ui/js/files.js) | Grid/list rendering, selection, focus, drag out, thumbnail scheduling, card tiles |
 | [preview.js](../ui/js/preview.js) | Preview pane, metadata, text/media panels |
 | [player.js](../ui/js/player.js) | Playback queue, audio engines, playlists |
+| [playlistbrowser.js](../ui/js/playlistbrowser.js) | Playlist browser tab: accordion, inline rename, reorder, track trimming, M3U export |
 | [ops.js](../ui/js/ops.js) / [queue.js](../ui/js/queue.js) | File operations and the operations tab |
 | [dialogs.js](../ui/js/dialogs.js) | Toasts, prompts, confirms, properties and modal shell |
 | [sidebar.js](../ui/js/sidebar.js) | Places, bookmarks, network and Cross Device groups, playlists |
@@ -305,6 +320,7 @@ Data locations are documented in the README under **Transparent Footprint**.
 | [terminal.js](../ui/js/terminal.js) | xterm.js terminal pane |
 | [updates.js](../ui/js/updates.js) | Update check, download progress, install |
 | [midtrunc.js](../ui/js/midtrunc.js) | Middle-ellipsis fitting for names and paths marked with `data-mid` |
+| [winbounds.js](../ui/js/winbounds.js) | Window geometry capture for the reopen-at-last-position setting |
 | [icons.js](../ui/js/icons.js) / [util.js](../ui/js/util.js) | Inline SVG icons and formatting/path helpers |
 
 Middle ellipsis ([midtrunc.js](../ui/js/midtrunc.js)): anything carrying `data-mid="name"` or `data-mid="path"`

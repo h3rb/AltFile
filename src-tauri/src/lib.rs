@@ -379,6 +379,14 @@ pub fn run() {
             std::fs::create_dir_all(&data_dir)?;
             std::fs::create_dir_all(&thumb_dir)?;
 
+            // The window starts hidden so the saved bounds can be applied
+            // before the first paint; always show it, restored or not.
+            if let Some(window) = app.get_webview_window("main") {
+                settings::restore_window_bounds(&window, &data_dir);
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+
             app.manage(AppState {
                 data_dir,
                 thumb_dir: thumb_dir.clone(),

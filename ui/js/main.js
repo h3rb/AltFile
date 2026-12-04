@@ -28,10 +28,12 @@ import * as player from './player.js';
 import * as viz from './viz.js';
 import * as ops from './ops.js';
 import { initQueue, renderQueue } from './queue.js';
+import * as playlistbrowser from './playlistbrowser.js';
 import * as palette from './palette.js';
 import { openSettings } from './settings.js';
 import { initUpdates } from './updates.js';
 import { initMidTruncation } from './midtrunc.js';
+import { startWindowBoundsTracking, captureWindowBounds } from './winbounds.js';
 import { systemMenuItem, showSystemMenu, systemMenuAvailable } from './systemmenu.js';
 import { isSoundfontEntry } from './sf2.js';
 import { initTerminal, openTerminal, refreshTerminalShortcuts } from './terminal.js';
@@ -39,6 +41,7 @@ import { commandForEvent, isDefaultBinding, isEditingChord, shortcutLabel, short
 
 const VIEW_BUTTONS = { grid: 'view-grid', list: 'view-list', viz: 'view-viz' };
 const SORT_LABELS = { name: 'Name', size: 'Size', modified: 'Date', kind: 'Kind' };
+const SPECIAL_TAB_COMMANDS = new Set(['terminal', 'clear', 'nextTab', 'previousTab', 'newTab', 'closeTab', 'refresh']);
 
 let pathEditing = false;
 let fsTimer = 0;
@@ -49,6 +52,9 @@ let placesRefreshing = false;
 let placesRefreshPending = false;
 let selectionRefreshing = false;
 let selectionRefreshPending = false;
+let tabDrag = null;
+let tabRenderPending = false;
+let suppressTabClick = false;
 
 function applyLaunchPath(path) {
   const target = String(path || '').trim();
@@ -135,22 +141,31 @@ function applyWindowTitle(path) {
 }
 
 function renderTabs() {
+  // Re-rendering mid-gesture would destroy the node the pointer captured.
+  if (tabDrag?.active) {
+    tabRenderPending = true;
+    return;
+  }
   const root = document.getElementById('tabs');
   if (!root) return;
   root.innerHTML = state.tabs
     .map((tab) => {
       const queueTab = tab.kind === 'queue';
-      const label = queueTab ? 'File operations' : tabLabel(tab.path);
-      const vcs = queueTab ? null : tabVcsInfo(tab.path);
+      const playlistTab = tab.kind === 'playlists';
+      const label = queueTab ? 'File operations' : playlistTab ? 'Playlist browser' : tabLabel(tab.path);
+      const vcs = tab.kind === 'folder' ? tabVcsInfo(tab.path) : null;
       const title = queueTab
         ? 'File operation queue'
-        : vcs?.branch
-          ? `${tab.path}\n(${vcs.branch})`
-          : tab.path;
+        : playlistTab
+          ? 'Browse and edit playlists'
+          : vcs?.branch
+            ? `${tab.path}\n(${vcs.branch})`
+            : tab.path;
+      const tabIcon = queueTab ? 'clock' : playlistTab ? 'playlist' : 'folder';
       const vcsTag = vcs ? `<span class="tab-vcs vcs-${esc(vcs.vcs)}">${esc(vcs.vcs)}</span>` : '';
       return `
         <div class="tab${tab.id === state.activeId ? ' active' : ''}" data-tab-id="${esc(tab.id)}" role="tab" aria-selected="${tab.id === state.activeId}" title="${esc(title)}">
-          <span class="tab-icon">${icon(queueTab ? 'clock' : 'folder', 13)}${vcsTag}</span>
+          <span class="tab-icon">${icon(tabIcon, 13)}${vcsTag}</span>
           <span class="tab-name" data-mid="name">${esc(label)}</span>
           <button class="tab-close" type="button" data-close-tab="${esc(tab.id)}" aria-label="Close tab" title="${esc(shortcutTitle('Close tab', 'closeTab'))}">${icon('x', 11)}</button>
         </div>`;
@@ -158,7 +173,38 @@ function renderTabs() {
     .join('');
 
   const active = activeTab();
-  applyWindowTitle(active?.kind === 'queue' ? 'File operations' : active?.path);
+  applyWindowTitle(
+    active?.kind === 'queue'
+      ? 'File operations'
+      : active?.kind === 'playlists'
+        ? 'Playlist browser'
+        : active?.path
+  );
+}
+
+function finishTabDrag() {
+  const drag = tabDrag;
+  tabDrag = null;
+  const root = document.getElementById('tabs');
+  root?.querySelector('.tab.dragging')?.classList.remove('dragging');
+  root?.classList.remove('reordering');
+  if (!drag?.active || !root) return;
+  const order = [...root.querySelectorAll('[data-tab-id]')].map((element) => element.dataset.tabId);
+  const byId = new Map(state.tabs.map((tab) => [tab.id, tab]));
+  const reordered = order.map((id) => byId.get(id)).filter(Boolean);
+  if (reordered.length === state.tabs.length) state.tabs = reordered;
+  suppressTabClick = true;
+  setTimeout(() => { suppressTabClick = false; }, 0);
+  // The DOM already matches the new order; only re-render if something asked
+  // while the drag was in flight, so the last shift animation can settle.
+  if (tabRenderPending) {
+    tabRenderPending = false;
+    for (const element of root.querySelectorAll('.tab')) {
+      element.getAnimations().forEach((animation) => animation.cancel());
+    }
+    renderTabs();
+  }
+  scheduleSave();
 }
 
 function renderPathbar() {
@@ -166,8 +212,9 @@ function renderPathbar() {
   const input = document.getElementById('path-input');
   const tab = activeTab();
   if (!crumbs || !tab) return;
-  if (tab.kind === 'queue') {
-    crumbs.innerHTML = '<button class="crumb current" type="button">File operations</button>';
+  if (tab.kind === 'queue' || tab.kind === 'playlists') {
+    const label = tab.kind === 'queue' ? 'File operations' : 'Playlist browser';
+    crumbs.innerHTML = `<button class="crumb current" type="button">${label}</button>`;
     if (input) input.value = '';
     return;
   }
@@ -267,21 +314,26 @@ function updateToolbar() {
 
 function applyView() {
   const tab = activeTab();
-  const queueMode = tab?.kind === 'queue';
-  const vizMode = tab?.view === 'viz';
+  const kind = tab?.kind || 'folder';
+  const queueMode = kind === 'queue';
+  const playlistMode = kind === 'playlists';
+  const vizMode = kind === 'folder' && tab?.view === 'viz';
   const filesPane = document.getElementById('files-pane');
   const vizPane = document.getElementById('viz-pane');
   const filterbar = document.getElementById('filterbar');
   const previewPane = document.getElementById('preview-pane');
   const queuePane = document.getElementById('queue-pane');
+  const playlistPane = document.getElementById('playlist-pane');
   const toolbar = document.getElementById('toolbar');
-  if (filesPane) filesPane.hidden = vizMode || queueMode;
-  if (vizPane) vizPane.hidden = !vizMode || queueMode;
-  if (filterbar) filterbar.hidden = vizMode || queueMode;
-  if (previewPane) previewPane.hidden = vizMode || queueMode || !state.preview.open;
+  if (filesPane) filesPane.hidden = vizMode || queueMode || playlistMode;
+  if (vizPane) vizPane.hidden = !vizMode;
+  if (filterbar) filterbar.hidden = vizMode || queueMode || playlistMode;
+  if (previewPane) previewPane.hidden = vizMode || queueMode || playlistMode || !state.preview.open;
   if (queuePane) queuePane.hidden = !queueMode;
-  if (toolbar) toolbar.hidden = queueMode;
+  if (playlistPane) playlistPane.hidden = !playlistMode;
+  if (toolbar) toolbar.hidden = queueMode || playlistMode;
   if (queueMode) renderQueue();
+  if (playlistMode) playlistbrowser.renderPlaylistBrowser();
   viz.syncVizWatch();
   updateToolbar();
 }
@@ -292,7 +344,9 @@ function renderChrome() {
   sidebar.renderSidebar();
   files.renderFilters();
   applyView();
-  if (activeTab()?.kind === 'queue') renderQueue();
+  const kind = activeTab()?.kind;
+  if (kind === 'queue') renderQueue();
+  else if (kind === 'playlists') playlistbrowser.renderPlaylistStatus();
   else files.updateStatus();
 }
 
@@ -314,7 +368,7 @@ async function navigate(path, options = {}) {
   if (!tab) return false;
   const target = String(path || '').trim();
   if (!target) return false;
-  if (tab.kind === 'queue') {
+  if (tab.kind !== 'folder') {
     await openTab(target, { view: options.view });
     return true;
   }
@@ -395,6 +449,12 @@ async function refreshPlaces() {
 
 async function refreshCurrent() {
   refreshPlaces();
+  const tab = activeTab();
+  if (tab?.kind === 'playlists') {
+    playlistbrowser.renderPlaylistBrowser();
+    playlistbrowser.renderPlaylistStatus();
+    return true;
+  }
   const scroll = document.getElementById('files-scroll');
   const top = scroll?.scrollTop || 0;
   const ok = await files.refreshFiles();
@@ -427,6 +487,31 @@ function openQueueTab({ activate = true } = {}) {
   return tab;
 }
 
+function openPlaylistTab({ activate = true } = {}) {
+  const existing = state.tabs.find((tab) => tab.kind === 'playlists');
+  if (existing) {
+    if (activate) activateTab(existing.id);
+    return existing;
+  }
+  const previous = activeTab();
+  if (previous) {
+    const scroll = document.getElementById('files-scroll');
+    previous.scrollTop = scroll?.scrollTop || 0;
+  }
+  const tab = createTab('', { kind: 'playlists' });
+  state.tabs.push(tab);
+  if (activate) {
+    state.activeId = tab.id;
+    tab.query = '';
+    state.searchToken += 1;
+    state.searchResults = null;
+    state.searching = false;
+  }
+  renderChrome();
+  scheduleSave();
+  return tab;
+}
+
 async function openTab(path, options = {}) {
   const previous = activeTab();
   if (previous) {
@@ -434,7 +519,7 @@ async function openTab(path, options = {}) {
     previous.scrollTop = scroll?.scrollTop || 0;
   }
   const tab = createTab(
-    path || (previous?.kind === 'queue' ? '' : previous?.path) || state.app?.home || '/',
+    path || (previous?.kind === 'folder' ? previous.path : '') || state.app?.home || '/',
     {
       view: options.view || previous?.view || 'grid',
       sort: previous?.sort,
@@ -465,14 +550,13 @@ async function activateTab(id) {
   state.activeId = id;
   const tab = activeTab();
   if (!tab) return;
-  if (tab.kind === 'queue') {
+  if (tab.kind !== 'folder') {
     tab.query = '';
     state.searchToken += 1;
     state.searchResults = null;
     state.searching = false;
     syncSearchUi();
     renderChrome();
-    renderQueue();
     scheduleSave();
     return;
   }
@@ -504,7 +588,7 @@ async function closeTab(id) {
     state.activeId = next.id;
     state.searchResults = null;
     state.searching = false;
-    if (next.kind !== 'queue') await files.refreshFiles();
+    if (next.kind === 'folder') await files.refreshFiles();
   }
   renderChrome();
   scheduleSave();
@@ -610,7 +694,7 @@ async function visualizeSubfoldersInTabs(path) {
 
 function setView(view) {
   const tab = activeTab();
-  if (!tab || !VIEW_BUTTONS[view]) return;
+  if (!tab || tab.kind !== 'folder' || !VIEW_BUTTONS[view]) return;
   tab.view = view;
   applyView();
   scheduleSave();
@@ -694,7 +778,7 @@ function beginPathEdit() {
   const tab = activeTab();
   const input = document.getElementById('path-input');
   const crumbs = document.getElementById('crumbs');
-  if (!tab || !input) return;
+  if (!tab || tab.kind !== 'folder' || !input) return;
   pathEditing = true;
   closeMenu();
   input.hidden = false;
@@ -779,7 +863,7 @@ function scheduleRunSearch() {
 function onSearchInput() {
   const tab = activeTab();
   const input = document.getElementById('search-input');
-  if (!tab || !input) return;
+  if (!tab || !input || tab.kind !== 'folder') return;
   tab.query = input.value;
   if (shouldSearchRecursively(tab.query.trim())) scheduleRunSearch();
   else resetSearch();
@@ -885,7 +969,8 @@ async function loadNetwork() {
 
 function focusSearch() {
   const tab = activeTab();
-  if (tab?.view === 'viz') setView('grid');
+  if (!tab || tab.kind !== 'folder') return;
+  if (tab.view === 'viz') setView('grid');
   const input = document.getElementById('search-input');
   input?.focus();
   input?.select();
@@ -934,6 +1019,15 @@ function sortMenuItems() {
 function moreMenuItems() {
   const tab = activeTab();
   if (!tab) return [];
+  if (tab.kind !== 'folder') {
+    return [
+      { label: 'Playlist browser', icon: 'playlist', onClick: () => openPlaylistTab() },
+      { label: 'File operations', icon: 'clock', onClick: () => openQueueTab() },
+      { separator: true },
+      { label: 'Command palette', icon: 'command', shortcut: shortcutLabel('palette'), onClick: () => openPalette() },
+      { label: 'Settings', icon: 'settings', onClick: () => openSettings() },
+    ];
+  }
   return [
     { label: 'New folder', icon: 'folderPlus', shortcut: shortcutLabel('newFolder'), onClick: () => ops.newFolder() },
     { label: 'New tab', icon: 'plus', shortcut: shortcutLabel('newTab'), onClick: () => openTab(tab.path) },
@@ -948,6 +1042,7 @@ function moreMenuItems() {
     { label: 'Bookmark this folder', icon: 'bookmark', onClick: () => sidebar.addBookmarkCurrent() },
     { label: 'Copy current path', icon: 'copy', onClick: () => ops.copyEntryPaths([{ path: tab.path, name: tabLabel(tab.path) }]) },
     { separator: true },
+    { label: 'Playlist browser', icon: 'playlist', onClick: () => openPlaylistTab() },
     { label: 'File operations', icon: 'clock', onClick: () => openQueueTab() },
     { label: 'Command palette', icon: 'command', shortcut: shortcutLabel('palette'), onClick: () => openPalette() },
     { label: 'Settings', icon: 'settings', onClick: () => openSettings() },
@@ -1266,6 +1361,7 @@ function onKeyDown(event) {
   if (command) {
     if ((command === 'copy' || command === 'cut') && window.getSelection()?.toString()) return;
     event.preventDefault();
+    if (tab.kind !== 'folder' && !SPECIAL_TAB_COMMANDS.has(command)) return;
     switch (command) {
       case 'terminal': if (!event.repeat) openTerminal(); break;
       case 'clear':
@@ -1342,7 +1438,7 @@ function onKeyDown(event) {
   }
 
   if (isDefaultBinding(event)) event.preventDefault();
-  if (!editable && !event.ctrlKey && !event.metaKey && !event.altKey && [...key].length === 1 && key !== ' ') {
+  if (tab.kind === 'folder' && !editable && !event.ctrlKey && !event.metaKey && !event.altKey && [...key].length === 1 && key !== ' ') {
     event.preventDefault();
     focusSearch();
     const input = document.getElementById('search-input');
@@ -1392,7 +1488,9 @@ function bindStaticEvents() {
   document.getElementById('refresh')?.addEventListener('click', () => refreshCurrent());
   document.getElementById('new-tab')?.addEventListener('click', () => openTab(activeTab()?.path));
 
-  document.getElementById('tabs')?.addEventListener('click', (event) => {
+  const tabsRoot = document.getElementById('tabs');
+  tabsRoot?.addEventListener('click', (event) => {
+    if (suppressTabClick) return;
     const close = event.target.closest('[data-close-tab]');
     if (close) {
       event.stopPropagation();
@@ -1402,10 +1500,62 @@ function bindStaticEvents() {
     const tab = event.target.closest('[data-tab-id]');
     if (tab) activateTab(tab.dataset.tabId);
   });
-  document.getElementById('tabs')?.addEventListener('auxclick', (event) => {
+  tabsRoot?.addEventListener('auxclick', (event) => {
     if (event.button !== 1) return;
     const tab = event.target.closest('[data-tab-id]');
     if (tab) closeTab(tab.dataset.tabId);
+  });
+  tabsRoot?.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || state.tabs.length < 2) return;
+    if (event.target.closest('[data-close-tab]')) return;
+    const tab = event.target.closest('[data-tab-id]');
+    if (!tab) return;
+    tabDrag = {
+      id: tab.dataset.tabId,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      active: false,
+    };
+    tabRenderPending = false;
+    tab.setPointerCapture(event.pointerId);
+  });
+  tabsRoot?.addEventListener('pointermove', (event) => {
+    if (!tabDrag || event.pointerId !== tabDrag.pointerId) return;
+    const tab = tabsRoot.querySelector(`[data-tab-id="${tabDrag.id}"]`);
+    if (!tab) return;
+    if (!tabDrag.active) {
+      if (Math.abs(event.clientX - tabDrag.startX) < 5) return;
+      tabDrag.active = true;
+      tab.classList.add('dragging');
+      tabsRoot.classList.add('reordering');
+    }
+    const target = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-tab-id]');
+    if (!target || target === tab || target.parentElement !== tabsRoot) return;
+    const rect = target.getBoundingClientRect();
+    const after = event.clientX > rect.left + rect.width / 2;
+    if (after ? tab.previousElementSibling === target : tab.nextElementSibling === target) return;
+    // FLIP: measure where every tab sits visually, move the DOM, then animate each tab
+    // from its old position to the new layout position so nothing snaps.
+    const items = [...tabsRoot.children];
+    const before = new Map(items.map((element) => [element, element.getBoundingClientRect()]));
+    for (const element of items) element.getAnimations().forEach((animation) => animation.cancel());
+    tabsRoot.insertBefore(tab, after ? target.nextSibling : target);
+    for (const [element, oldRect] of before) {
+      const dx = oldRect.left - element.getBoundingClientRect().left;
+      if (Math.abs(dx) < 1) continue;
+      element.animate(
+        [{ transform: `translateX(${dx}px)` }, { transform: 'translateX(0)' }],
+        { duration: 150, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' }
+      );
+    }
+  });
+  tabsRoot?.addEventListener('pointerup', (event) => {
+    if (!tabDrag || event.pointerId !== tabDrag.pointerId) return;
+    finishTabDrag();
+  });
+  tabsRoot?.addEventListener('pointercancel', (event) => {
+    if (!tabDrag || event.pointerId !== tabDrag.pointerId) return;
+    finishTabDrag();
   });
 
   document.querySelector('.tabstrip')?.addEventListener('contextmenu', (event) => {
@@ -1614,6 +1764,8 @@ function assignBridge() {
         (error) => toast(String(error), { type: 'error' })
       ),
     openQueueTab,
+    openPlaylistTab,
+    refreshPlaylistBrowser: playlistbrowser.renderPlaylistBrowser,
     onFilesLoaded: afterFilesLoaded,
     onSelectionChange: () => {
       preview.refreshPreviewSoon();
@@ -1653,8 +1805,11 @@ async function boot() {
   initTerminal();
   ops.initOps();
   initQueue();
+  playlistbrowser.initPlaylistBrowser();
   bindStaticEvents();
   initMidTruncation();
+  startWindowBoundsTracking();
+  captureWindowBounds();
   listenFilesystem();
   renderChrome();
   preview.renderPreview();

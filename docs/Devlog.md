@@ -1,11 +1,11 @@
 # Devlog
 
 A chronological record of how Alt File Explorer was built, from an empty repository on 2026-11-03 to the
-current tree. It is reconstructed from the session export kept in `untracked/` (195 requests), the git history
+current tree. It is reconstructed from the session export kept in `untracked/` (201 requests), the git history
 and the published GitHub release notes; every milestone below corresponds to a real commit or release.
 
-**Shape of the project so far:** 195 user requests, 38 commits, 33 tags (`preview`, `v0.1.0`, `v0.2.0`–`v0.2.30`)
-and 32 published releases (including the `preview` pre-release) in four weeks. Development runs in request
+**Shape of the project so far:** 201 user requests, 40 commits, 34 tags (`preview`, `v0.1.0`, `v0.2.0`–`v0.2.31`)
+and 33 published releases (including the `preview` pre-release) in four weeks. Development runs in request
 batches: a feature request or a group of related refinements, then "commit, push, tag, release", which produces
 one broad commit, one annotated tag and one release — carrying five platform assets since `v0.2.8`.
 
@@ -262,6 +262,27 @@ close button); once the file is paused the button reads **Play** again and resum
 triangle was drawn a little larger than the square to read at the same optical size, and the button got a fixed
 minimum width so the Loop button after it never shifts when the state flips.
 
+## 14. Window continuity, movable tabs and the playlist browser (v0.2.31, Dec 3)
+
+`v0.2.31` made restarts feel continuous. The window is now created hidden, and Rust applies the saved bounds from
+`settings.json` before the first paint — size, then position only if it still overlaps a monitor, then maximize
+— so the app never flashes at a default spot. A new **Settings → Reopen at last position and size** toggle (on by
+default) keeps a debounced record of the window's physical position and inner size as it is moved and resized,
+skipping maximized and minimized states; the session restore also brings back the previously active tab.
+
+Tabs became movable: pressing a tab and dragging horizontally slides the other tabs aside with the same
+throttled layout animation used elsewhere, and the resulting order persists with the session. Non-folder tabs
+gained an explicit `kind` of `queue` or `playlists` so they restore as themselves, with an empty path and no
+directory work behind them.
+
+The new [Playlist browser](../ui/js/playlistbrowser.js) — **More actions → Playlist browser**, directly above
+File operations — opens one tab that lists every saved playlist as an accordion. Expanding a row shows its
+tracks with play and trim buttons; the name is renamed in place on click (Enter or blur commits, Escape
+cancels, duplicates are refused); the six-dot handle reorders playlists vertically and saves the order; and the
+download button exports a standard M3U through the native save dialog. **New playlist** creates one and starts
+the inline rename immediately. The tab, its order and its names survive restarts, and on non-folder tabs the
+More menu collapses to the pane-relevant entries with typing and folder shortcuts left inert.
+
 ## Recurring patterns
 
 
@@ -492,6 +513,12 @@ Each row is one user request in the session export; `#` is its position.
 | 193 | v0.2.30 | Play glyph sized to match the Stop square |
 | 194 | v0.2.30 | Stop/Play flip must not shift the Loop button |
 | 195 | v0.2.30 | Commit, push, tag, release |
+| 196 | v0.2.31 | Reopen at last position and size, on by default |
+| 197 | v0.2.31 | Load the last loaded tabs |
+| 198 | v0.2.31 | Allow tab reordering by dragging |
+| 199 | v0.2.31 | Animate the dragging tabs |
+| 200 | v0.2.31 | Playlist browser tab above File operations: accordion, add, trim, rename, reorder, export |
+| 201 | v0.2.31 | Commit, push, tag, release |
 
 ## See also
 

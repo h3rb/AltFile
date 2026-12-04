@@ -738,6 +738,54 @@ async function deletePlaylist(playlist) {
   toast(`Deleted “${playlist.name}”`, { type: 'info', icon: 'playlist' });
 }
 
+export function renamePlaylist(id, name) {
+  const playlist = state.playlists.find((entry) => entry.id === id);
+  if (!playlist) return 'Playlist not found';
+  const next = String(name || '').trim().slice(0, 80);
+  if (!next) return 'Playlist name cannot be empty';
+  const clash = playlistNamed(next);
+  if (clash && clash.id !== id) return 'Another playlist already has that name';
+  if (playlist.name !== next) {
+    playlist.name = next;
+    playlist.updatedAt = Date.now();
+    scheduleSave();
+    app.renderSidebar?.();
+    renderBar();
+  }
+  return null;
+}
+
+export function removePlaylistTrack(id, index) {
+  const playlist = state.playlists.find((entry) => entry.id === id);
+  if (!playlist) return false;
+  const track = playlist.items[index];
+  if (!track) return false;
+  if (state.selectedPlaylistId === id) {
+    const queueIndex = findIndex(track.path);
+    if (queueIndex >= 0) {
+      removeAt(queueIndex);
+      return true;
+    }
+  }
+  playlist.items.splice(index, 1);
+  playlist.updatedAt = Date.now();
+  scheduleSave();
+  app.renderSidebar?.();
+  renderBar();
+  return true;
+}
+
+export function deletePlaylistById(id) {
+  const playlist = state.playlists.find((entry) => entry.id === id);
+  if (!playlist) return false;
+  state.playlists = state.playlists.filter((entry) => entry.id !== id);
+  if (state.selectedPlaylistId === id) state.selectedPlaylistId = null;
+  scheduleSave();
+  app.renderSidebar?.();
+  renderBar();
+  return true;
+}
+
 export function togglePlay() {
   if (!engine) return;
   if (!current()) {
