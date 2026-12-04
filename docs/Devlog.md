@@ -46,6 +46,7 @@ one broad commit, one annotated tag and one release — carrying five platform a
 | `v0.2.28` | 2026-12-02 | `8fe5f42` | Arc opacity and Shift emphasis, plain include callouts, related-files pane, treemap presets |
 | `v0.2.29` | 2026-12-02 | `fd8fdfc` | Syntax-highlighted source previews |
 | `v0.2.30` | 2026-12-03 | `5208ca0` | Middle ellipsis and a preview Play/Stop toggle |
+| `v0.2.31` | 2026-12-03 | `23d8e96` | Window restore, tab drag reordering, playlist browser |
 
 ## 1. Genesis: an empty folder to v0.1.0 (Nov 3–4)
 
