@@ -1,11 +1,11 @@
 # Devlog
 
 A chronological record of how Alt File Explorer was built, from an empty repository on 2026-11-03 to the
-current tree. It is reconstructed from the session export kept in `untracked/` (201 requests), the git history
+current tree. It is reconstructed from the session export kept in `untracked/` (205 requests), the git history
 and the published GitHub release notes; every milestone below corresponds to a real commit or release.
 
-**Shape of the project so far:** 201 user requests, 40 commits, 34 tags (`preview`, `v0.1.0`, `v0.2.0`–`v0.2.31`)
-and 33 published releases (including the `preview` pre-release) in four weeks. Development runs in request
+**Shape of the project so far:** 205 user requests, 42 commits, 35 tags (`preview`, `v0.1.0`, `v0.2.0`–`v0.2.32`)
+and 34 published releases (including the `preview` pre-release) in four weeks. Development runs in request
 batches: a feature request or a group of related refinements, then "commit, push, tag, release", which produces
 one broad commit, one annotated tag and one release — carrying five platform assets since `v0.2.8`.
 
@@ -284,6 +284,16 @@ download button exports a standard M3U through the native save dialog. **New pla
 the inline rename immediately. The tab, its order and its names survive restarts, and on non-folder tabs the
 More menu collapses to the pane-relevant entries with typing and folder shortcuts left inert.
 
+## 15. What's New, back to the minor rollover (v0.2.32, Dec 3)
+
+`v0.2.32` put the release history inside Settings. **Settings → About** gained a **What's New In This Version**
+button directly below the version line; it opens a dialog whose footer walks the archive with **Newer** and
+**Older** buttons, disabled and visibly dimmed at either end. The notes are ordered newest first and cover every
+release since the last .1→.2 rollover — v0.2.31 back to v0.2.0, 32 entries — each condensed into a few themed
+bullets drawn from the chapters above. Paging re-renders the title and body in place so the Settings modal stays
+open behind it, and the whole archive is a hardcoded `RELEASE_NOTES` table in
+[settings.js](../ui/js/settings.js), updated at cut time.
+
 ## Recurring patterns
 
 
@@ -520,6 +530,10 @@ Each row is one user request in the session export; `#` is its position.
 | 199 | v0.2.31 | Animate the dragging tabs |
 | 200 | v0.2.31 | Playlist browser tab above File operations: accordion, add, trim, rename, reorder, export |
 | 201 | v0.2.31 | Commit, push, tag, release |
+| 202 | v0.2.32 | “What's New In This Version” button under About opens the latest release notes |
+| 203 | v0.2.32 | Add previous/next buttons to browse older releases |
+| 204 | v0.2.32 | Relabel as Newer/Older and cover every release since the .1→.2 rollover |
+| 205 | v0.2.32 | Commit, push, tag, release |
 
 ## See also
 

@@ -22,6 +22,523 @@ const NESTED_SHARE_LABELS = {
   50: 'Only the largest folders',
 };
 
+const RELEASE_NOTES = [
+  {
+    version: '0.2.32',
+    sections: [
+      {
+        title: "What's New in Settings",
+        items: [
+          'Settings → About has a What’s New In This Version button directly below the version line.',
+          'Its dialog pages through every release since v0.2.0 with Newer and Older buttons that disable and dim at either end.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.31',
+    sections: [
+      {
+        title: 'Window continuity',
+        items: [
+          'New “Reopen at last position and size” setting, on by default: the window reopens where it was last moved, resized or maximized.',
+          'Saved bounds are applied before the first paint, so the window never flashes at a default spot.',
+          'The session also restores the previously active tab.',
+        ],
+      },
+      {
+        title: 'Movable tabs',
+        items: [
+          'Drag any tab to reorder it; the neighboring tabs slide aside with an animated transition.',
+          'The new order is saved with the session and restored on the next launch.',
+        ],
+      },
+      {
+        title: 'Playlist browser',
+        items: [
+          'More actions → Playlist browser opens a tab that lists every saved playlist as an accordion.',
+          'Expand a playlist to play or trim its tracks, click its name to rename it in place, and drag it by the handle to reorder the list.',
+          'Export any playlist as a standard M3U file; New playlist creates one and starts the inline rename.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.30',
+    sections: [
+      {
+        title: 'Middle ellipsis',
+        items: [
+          'Filenames and paths that do not fit truncate in the middle, keeping both the start and the distinguishing tail visible.',
+          'Names keep the file extension; paths keep the final segment. The full text is shown as a tooltip.',
+        ],
+      },
+      {
+        title: 'Preview transport',
+        items: [
+          'While a previewed file plays, the Play button turns into Stop, which clears the player and closes its bar.',
+          'Paused playback returns the button to Play and resumes from the same position.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.29',
+    sections: [
+      {
+        title: 'Syntax highlighting',
+        items: [
+          'Source files in the preview pane are highlighted: comments, strings, numbers, keywords, types, calls, directives, CSS properties and markup.',
+          'Preview snippets stay plain for documentation and unknown text.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.28',
+    sections: [
+      {
+        title: 'Relationship layer',
+        items: [
+          'Include-arc opacity slider (default 10%) under Thumbnail size; hold Shift to brighten arcs to 80%.',
+          'Arc callouts show `source → include path`; Alt+click reveals the target file.',
+          'Source previews list their related files at the bottom.',
+        ],
+      },
+      {
+        title: 'Treemap presets',
+        items: [
+          'The depth threshold is a labeled preset combo box, defaulting to Deepest nesting.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.27',
+    sections: [
+      {
+        title: 'Native shell menu',
+        items: [
+          'Alt+right-click on a file or folder opens the real Windows shell menu.',
+          'The System Menu captures native item icons at every level and resolves lazy flyouts such as Open with, Send to and Include in library.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.26',
+    sections: [
+      {
+        title: 'Labels and tabs',
+        items: [
+          'Kind labels append the detected extension, such as Document MD or Image PNG.',
+          'Folders under version control carry a VCS tag on their tab; the tooltip names the active branch.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.25',
+    sections: [
+      {
+        title: 'Source intelligence',
+        items: [
+          'Source-code tiles show symbols, includes and line counts; the branch chip, sync outlines and recent change counts summarize git state.',
+          'VCS folder labels (.git, .svn, .cvs) appear in the grid and list, and an abstract paint-brush animation marks long folder loads.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.24',
+    sections: [
+      {
+        title: 'Menus and docs',
+        items: [
+          'Ctrl+right-click behaves exactly like Ctrl+Menu.',
+          'The README gained a supported-file-types table, and the internals documentation split into the user README, Internals and Devlog.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.23',
+    sections: [
+      {
+        title: 'Trackers and media',
+        items: [
+          'MOD/STM/S3M/S3Z/XM/IT/MPTM modules get offline rendering, a pattern-grid preview, sound-bank audition and OGG Vorbis/FLAC/WAV sample export; Ogg Vorbis files play.',
+        ],
+      },
+      {
+        title: 'File operations',
+        items: [
+          'A dedicated queue tab runs operations one at a time with a live progress bar and per-item results.',
+          'Preview action buttons now sit directly after the path.',
+        ],
+      },
+      {
+        title: 'Legacy formats and discs',
+        items: [
+          'Classic Atari formats, SID, NSF and ARC/LZH/LZW archives are identified from their contents and grouped as Legacy.',
+          'Every disc image gains a thumbnail and a contents listing.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.22',
+    sections: [
+      {
+        title: 'Cross Device',
+        items: [
+          'Disconnected gadgets stay visible but dimmed, are checked once a minute while the section is shown, and can be removed from view until they reconnect.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.21',
+    sections: [
+      {
+        title: 'Cross Device',
+        items: [
+          'Windows lists Cross Device gadgets in a section under Network.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.20',
+    sections: [
+      {
+        title: 'Selection and navigation',
+        items: [
+          'Distinct selection gradient, Ctrl+Arrow and Ctrl+Space, plus Invert and Select all.',
+          'Grid Up/Down move a full row and Left/Right move only the cursor; list view moves the selection with Ctrl+Up/Down.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.19',
+    sections: [
+      {
+        title: 'Rubber-band selection',
+        items: [
+          'Dragging in empty grid space or the list margin draws a selection band; hold Shift to add to the existing selection.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.18',
+    sections: [
+      {
+        title: 'Folder frames',
+        items: [
+          'Folder cards are drawn as thin folder-outline frames with a subtle interior tint and an inward glow, instead of the folder glyph.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.17',
+    sections: [
+      {
+        title: 'Terminal and search',
+        items: [
+          'A default shell can be chosen, and search and path editing accept Tab completion.',
+        ],
+      },
+      {
+        title: 'Visualization',
+        items: [
+          'Media-heavy folders become mosaics; Visualize opens in a new tab, one tab per first-level folder, and exports as PNG.',
+          'Filter pills appear only for kinds present in the folder and adapt their labels to the available width.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.16',
+    sections: [
+      {
+        title: 'Navigation and terminal',
+        items: [
+          'Newly mounted drives (such as VHDX) appear automatically; “.” or “:” opens a terminal and backslash cycles shells.',
+          'Right enters, Left goes up, and Right on a file opens the preview or menu.',
+        ],
+      },
+      {
+        title: 'Search and keys',
+        items: [
+          'DOS wildcard and regex search modes are each toggleable and combinable, and every keyboard command can be rebound in Settings.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.15',
+    sections: [
+      {
+        title: 'Treemap and Explorer',
+        items: [
+          'Nesting threshold lowered to 1% with a 1–50% slider, and visualizations are cached with stale entries refreshed on access.',
+          'The Explorer verb now shows on Windows 11, with a toggle to remove the verbs.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.14',
+    sections: [
+      {
+        title: 'Treemap',
+        items: [
+          'Scans merge deltas instead of discarding the map, and a stale or incomplete map stays navigable.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.13',
+    sections: [
+      {
+        title: 'Treemap',
+        items: [
+          'Level-1 folders are sized by their contents, the map updates when subfolders change, and folders above 20% nest at 75% opacity fading to 25%.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.12',
+    sections: [
+      {
+        title: 'Archives and treemap',
+        items: [
+          'Extract To… extracts an archive to a chosen folder.',
+          'The treemap entry cap was removed in favor of recursive sizes, populated while scanning with navigation locked, keeping one-level content hints.',
+          'One date column shows the latest touched date and time.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.11',
+    sections: [
+      {
+        title: 'Fix',
+        items: [
+          'MIDI playback endianness corrected.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.10',
+    sections: [
+      {
+        title: 'Media and lists',
+        items: [
+          'MIDI plays through SF2 sound fonts with a default generative synth; RAR archives list their contents.',
+          'A single date column shows the latest touched date and time; typing with no text box focuses the filter.',
+          'Sort labels include extensions, such as Archive ZIP.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.9',
+    sections: [
+      {
+        title: 'Discs',
+        items: [
+          'ISO thumbnails use the disc’s autorun icon and volume label.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.8',
+    sections: [
+      {
+        title: 'Updates',
+        items: [
+          'Get update downloads and installs in place for both NSIS installs and portable builds.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.7',
+    sections: [
+      {
+        title: 'Playlists and files',
+        items: [
+          'Drag files onto sidebar playlists, use the “+” button to create one, and right-click a playlist to see its tracks.',
+          'PDF page thumbnails (with a padlock when encrypted), Markdown thumbnails, encrypted-archive padlocks and 3MF previews with materials.',
+        ],
+      },
+      {
+        title: 'Navigation and menus',
+        items: [
+          'Ctrl+wheel zooms grid cards; list view drifts vertically and Ctrl+middle toggles autoscroll.',
+          'The Menu key opens the context menu or palette, Ctrl+Menu always opens the palette, and Alt+Menu opens the window menu.',
+          'Breadcrumb right-click matches folder right-click.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.6',
+    sections: [
+      {
+        title: 'Updates',
+        items: [
+          'Update check with a version pill in Settings.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.5',
+    sections: [
+      {
+        title: 'List view',
+        items: [
+          'Brighter list-view waveforms.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.4',
+    sections: [
+      {
+        title: 'List view',
+        items: [
+          'The waveform now sits behind the filename in list view.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.3',
+    sections: [
+      {
+        title: 'Formats and playback',
+        items: [
+          '7z support; a loop toggle next to Play and on the player bar, on by default.',
+          'Waveforms behind audio filenames in Details; folder cards hint at contained audio, video and 3D files.',
+        ],
+      },
+      {
+        title: 'Menus and playlists',
+        items: [
+          'A playlist picker and a sidebar playlists setting, plus a Bookmark command in the tab menu.',
+          'Settings can add Explore in AltFile to the Explorer context menu.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.2',
+    sections: [
+      {
+        title: 'Media',
+        items: [
+          'Spectrum/oscilloscope overlay on the playing audio card, double-sided model polygons, and an option to disable 3D auto-rotation.',
+          'HTML files render as grid thumbnails; font thumbnails sweep letters, numbers and punctuation.',
+        ],
+      },
+      {
+        title: 'Shell and appearance',
+        items: [
+          'Drag files out to other applications, and adjust the accent hue under Settings → Appearance.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.1',
+    sections: [
+      {
+        title: 'Fix',
+        items: [
+          'The rotating 3D model is no longer upside down.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.2.0',
+    sections: [
+      {
+        title: 'Details and search',
+        items: [
+          'A per-kind details column shows duration, dimensions, counts and file bounds; search scope (folder vs subfolders) became a setting.',
+        ],
+      },
+      {
+        title: 'Media and 3D',
+        items: [
+          '3D thumbnails for STL/PLY/OBJ/3MF, archive thumbnails with counts, animated GIF hover, video preview controls, muted hover playback and a slowly rotating 3D preview.',
+        ],
+      },
+      {
+        title: 'Folders and playlists',
+        items: [
+          'A Network section under This PC, shortcut labels with link icons, saving the queue to a playlist, and beat-pulsing grid thumbnails.',
+        ],
+      },
+    ],
+  },
+];
+
+function whatsNewHtml(notes) {
+  return `<div class="whats-new">
+    ${notes.sections.map(section => `
+      <section class="whats-new-section">
+        <h3>${esc(section.title)}</h3>
+        <ul>${section.items.map(item => `<li>${esc(item)}</li>`).join('')}</ul>
+      </section>`).join('')}
+  </div>`;
+}
+
+function openWhatsNew() {
+  let index = 0;
+  let prevButton;
+  let nextButton;
+  const modal = openModal({
+    title: `What's New in v${RELEASE_NOTES[0].version}`,
+    subtitle: 'Newest first',
+    body: '',
+    width: 520,
+    actions: [
+      { label: 'Newer', kind: 'ghost', onClick: () => { show(index - 1); return false; } },
+      { label: 'Older', kind: 'ghost', onClick: () => { show(index + 1); return false; } },
+      { label: 'Close', kind: 'primary' },
+    ],
+  });
+  const buttons = [...modal.el.querySelectorAll('.modal-foot button')];
+  prevButton = buttons[0];
+  nextButton = buttons[1];
+
+  function show(target) {
+    index = Math.min(RELEASE_NOTES.length - 1, Math.max(0, target));
+    const notes = RELEASE_NOTES[index];
+    modal.body.innerHTML = whatsNewHtml(notes);
+    modal.el.querySelector('.modal-titles h2').textContent = `What's New in v${notes.version}`;
+    modal.el.querySelector('.modal-titles p').textContent = `${index + 1} of ${RELEASE_NOTES.length} · newest first`;
+    prevButton.disabled = index === 0;
+    nextButton.disabled = index === RELEASE_NOTES.length - 1;
+  }
+
+  show(0);
+}
+
 function shortcutKeys(id) {
   const keys = getBindings(id).map(bindingLabel);
   return keys.length ? keys.map(key => `<span class="shortcut-key">${esc(key)}</span>`).join('') : 'Not assigned';
@@ -408,6 +925,9 @@ function settingsHtml() {
     <div class="settings-group">
       <div class="settings-group-title">About</div>
       <div class="about-line"><span>Alt File Explorer</span><strong>v${esc(appInfo.version || '0.2.2')}</strong></div>
+      <div class="cache-line about-whats-new">
+        <button class="mini-btn" id="settings-whats-new" type="button">${icon('sparkles', 12)} What's New In This Version</button>
+      </div>
       <div class="about-line"><span>Platform</span><strong>${esc(appInfo.platform || 'unknown')}</strong></div>
       <div class="about-line"><span>Build</span><strong>Tauri 2 · Rust · system WebView</strong></div>
       <div class="about-line"><span>Mode</span><strong>${appInfo.portable ? 'Portable' : 'Installed'}</strong></div>
@@ -475,6 +995,8 @@ export function openSettings() {
     state.defaultShell = shellSelect.value;
     scheduleSave();
   });
+
+  body.querySelector('#settings-whats-new')?.addEventListener('click', openWhatsNew);
 
   body.querySelector('#settings-update-row')?.addEventListener('click', async (event) => {
     const action = event.target.closest('#settings-update-action');

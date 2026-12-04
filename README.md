@@ -247,6 +247,8 @@ treemap visualization of any folder — and it builds as a portable executable f
   an NSIS-installed copy runs the release's setup silently in update mode and relaunches, while a portable
   copy replaces its executable in place and restarts. Download progress is shown in the About row; failed
   checks and downloads stay quiet and can be retried there.
+- **What's New**: **Settings → About → What's New In This Version** lists the highlights of the installed release;
+  **Newer** and **Older** buttons page through every release back to v0.2.0, so the history is browsable offline.
 - **Portable mode**: place `portable.txt` next to the executable and settings, session, and thumbnails are kept
   in a `data` folder beside it. On Windows the WebView2 profile moves there too.
 - **Session restore**: tabs (including the active one), bookmarks, recent folders, thumbnail size, panel state,
