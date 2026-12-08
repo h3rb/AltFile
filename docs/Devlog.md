@@ -1,11 +1,11 @@
 # Devlog
 
 A chronological record of how Alt File Explorer was built, from an empty repository on 2026-11-03 to the
-current tree. It is reconstructed from the session export kept in `untracked/` (207 requests), the git history
+current tree. It is reconstructed from the session export kept in `untracked/` (211 requests), the git history
 and the published GitHub release notes; every milestone below corresponds to a real commit or release.
 
-**Shape of the project so far:** 207 user requests, 44 commits, 36 tags (`preview`, `v0.1.0`, `v0.2.0`–`v0.2.33`)
-and 35 published releases (including the `preview` pre-release) in four weeks. Development runs in request
+**Shape of the project so far:** 211 user requests, 46 commits, 37 tags (`preview`, `v0.1.0`, `v0.2.0`–`v0.2.34`)
+and 36 published releases (including the `preview` pre-release) in five weeks. Development runs in request
 batches: a feature request or a group of related refinements, then "commit, push, tag, release", which produces
 one broad commit, one annotated tag and one release — carrying five platform assets since `v0.2.8`.
 
@@ -306,6 +306,17 @@ and is reapplied whenever the shortcut list rebuilds itself, so a rebind never r
 The whole feature is a small `initSettingsSearch` helper in [settings.js](../ui/js/settings.js) plus a `.settings-search`
 input and an empty-state line in [app.css](../ui/app.css).
 
+## 17. A tabbed, counted Settings dialog (v0.2.34, Dec 7)
+
+`v0.2.34` reshaped the modal the search had just landed in. The long **Keyboard shortcuts** group moved to its own
+tab, leaving **General** (Appearance through About) as the default; a segmented `role=tablist` control switches by
+click or Left/Right arrows. The search now spans both panels: matches are counted per tab and shown right-justified
+in each tab label as `(x)` while a query is active, and a query that only matches shortcuts switches to that tab
+automatically. Finally the dialog itself was pinned to a constant maximal height (`100vh − 70px`) with a flexed,
+scrolling body, so paging and filtering never resize the window. Changes live in `settingsHtml`, `initSettingsTabs`
+and `initSettingsSearch` in [settings.js](../ui/js/settings.js) and the `.settings-tabs` / `.settings-tab-count` /
+`.settings-modal` rules in [app.css](../ui/app.css).
+
 ## Recurring patterns
 
 
@@ -548,6 +559,10 @@ Each row is one user request in the session export; `#` is its position.
 | 205 | v0.2.32 | Commit, push, tag, release |
 | 206 | v0.2.33 | Textbox in Settings that scopes the visible settings |
 | 207 | v0.2.33 | Commit, push, tag, release |
+| 208 | v0.2.34 | Move Keyboard shortcuts to its own tab in the Settings dialog |
+| 209 | v0.2.34 | Right-justified (x) result counts per tab while scoped |
+| 210 | v0.2.34 | Keep the Settings dialog a constant maximal height |
+| 211 | v0.2.34 | Commit, push, tag, release |
 
 ## See also
 

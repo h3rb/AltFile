@@ -24,6 +24,25 @@ const NESTED_SHARE_LABELS = {
 
 const RELEASE_NOTES = [
   {
+    version: '0.2.34',
+    sections: [
+      {
+        title: 'Tabbed Settings',
+        items: [
+          'Settings is split into General and Keyboard shortcuts tabs, so the long shortcut list no longer trails the main column.',
+          'Tabs switch by click or Left/Right arrow keys.',
+        ],
+      },
+      {
+        title: 'Scoped counts and a stable size',
+        items: [
+          'While a search is active, each tab shows its result count right-justified, e.g. General (0) · Keyboard shortcuts (2), and searches that only match shortcuts switch to that tab automatically.',
+          'The Settings dialog now keeps a constant maximal height and scrolls its body, so switching tabs or filtering never resizes it.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.2.33',
     sections: [
       {
@@ -573,28 +592,75 @@ function shortcutRows() {
       </div>`).join('')}`).join('');
 }
 
-function initSettingsSearch(body) {
+function initSettingsTabs(body) {
+  const buttons = [...body.querySelectorAll('[data-settings-tab]')];
+  const panels = [...body.querySelectorAll('[data-settings-panel]')];
+  let current = 'general';
+  const select = (name) => {
+    if (!panels.some(panel => panel.dataset.settingsPanel === name)) return;
+    current = name;
+    for (const button of buttons) {
+      const active = button.dataset.settingsTab === name;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', String(active));
+    }
+    for (const panel of panels) panel.hidden = panel.dataset.settingsPanel !== name;
+  };
+  for (const button of buttons) {
+    button.addEventListener('click', () => select(button.dataset.settingsTab));
+  }
+  body.querySelector('.settings-tabs')?.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const index = buttons.indexOf(document.activeElement);
+    const delta = event.key === 'ArrowRight' ? 1 : -1;
+    const next = buttons[(index + delta + buttons.length) % buttons.length];
+    next.focus();
+    select(next.dataset.settingsTab);
+  });
+  return { select, get current() { return current; } };
+}
+
+function initSettingsSearch(body, tabs) {
   const input = body.querySelector('#settings-search');
   const empty = body.querySelector('#settings-empty');
-  const groups = [...body.querySelectorAll('.settings-group')];
+  const panels = [...body.querySelectorAll('.settings-panel')];
+  const countEls = new Map(
+    [...body.querySelectorAll('[data-settings-tab]')]
+      .map(button => [button.dataset.settingsTab, button.querySelector('.settings-tab-count')]),
+  );
   const apply = () => {
     const query = input.value.trim().toLowerCase();
-    let visibleGroups = 0;
-    for (const group of groups) {
-      const title = group.querySelector('.settings-group-title');
-      const titleMatch = Boolean(query) && title && title.textContent.toLowerCase().includes(query);
-      const units = [...group.querySelectorAll('.setting-row, .cache-line, .about-line, .shortcut-row, .settings-code')];
-      let groupVisible = false;
-      for (const unit of units) {
-        const match = !query || titleMatch || unit.textContent.toLowerCase().includes(query);
-        unit.hidden = !match;
-        if (match) groupVisible = true;
+    const visible = new Map(panels.map(panel => [panel.dataset.settingsPanel, 0]));
+    for (const panel of panels) {
+      for (const group of panel.querySelectorAll('.settings-group')) {
+        const title = group.querySelector('.settings-group-title');
+        const titleMatch = Boolean(query) && title && title.textContent.toLowerCase().includes(query);
+        const units = [...group.querySelectorAll('.setting-row, .cache-line, .about-line, .shortcut-row, .settings-code')];
+        let groupVisible = false;
+        for (const unit of units) {
+          const match = !query || titleMatch || unit.textContent.toLowerCase().includes(query);
+          unit.hidden = !match;
+          if (match) groupVisible = true;
+        }
+        if (!units.length) groupVisible = !query;
+        group.hidden = !groupVisible;
+        if (groupVisible) {
+          const hits = query ? units.filter(unit => !unit.hidden).length : units.length;
+          visible.set(panel.dataset.settingsPanel, visible.get(panel.dataset.settingsPanel) + hits);
+        }
       }
-      if (!units.length) groupVisible = !query;
-      group.hidden = !groupVisible;
-      if (groupVisible) visibleGroups++;
     }
-    empty.hidden = !query || visibleGroups > 0;
+    const total = [...visible.values()].reduce((sum, count) => sum + count, 0);
+    for (const [name, element] of countEls) {
+      element.textContent = `(${visible.get(name) ?? 0})`;
+      element.hidden = !query;
+    }
+    if (query && total > 0 && !visible.get(tabs.current)) {
+      const other = [...visible.entries()].find(([name, count]) => name !== tabs.current && count > 0);
+      if (other) tabs.select(other[0]);
+    }
+    empty.hidden = !query || total > 0;
     empty.textContent = `No settings match “${input.value.trim()}”.`;
   };
   input.addEventListener('input', apply);
@@ -737,7 +803,12 @@ function settingsHtml() {
       ${icon('search', 13)}
       <input id="settings-search" type="search" placeholder="Search settings…" autocomplete="off" spellcheck="false" aria-label="Search settings">
     </div>
+    <div class="settings-tabs" role="tablist" aria-label="Settings sections">
+      <button type="button" class="settings-tab active" data-settings-tab="general" role="tab" aria-selected="true"><span class="settings-tab-label">General</span><span class="settings-tab-count" hidden>(0)</span></button>
+      <button type="button" class="settings-tab" data-settings-tab="shortcuts" role="tab" aria-selected="false"><span class="settings-tab-label">Keyboard shortcuts</span><span class="settings-tab-count" hidden>(0)</span></button>
+    </div>
     <div class="settings-empty" id="settings-empty" hidden></div>
+    <div class="settings-panel" data-settings-panel="general">
     <div class="settings-group">
       <div class="settings-group-title">Appearance</div>
       <div class="setting-row">
@@ -960,16 +1031,6 @@ function settingsHtml() {
     </div>
 
     <div class="settings-group">
-      <div class="shortcut-heading">
-        <div class="settings-group-title">Keyboard shortcuts</div>
-        <button type="button" class="mini-btn" id="settings-reset-shortcuts">Restore all defaults</button>
-      </div>
-      <p class="setting-desc">Click a binding, then press its replacement. Changes save automatically and replace all keys shown for that command. Escape cancels; Tab moves focus. Text editing and dialog navigation keep their standard keys. System-reserved shortcuts may not reach the app.</p>
-      <div id="settings-shortcuts">${shortcutRows()}</div>
-      <p class="setting-desc">Mouse gestures are unchanged: drag in empty grid or list space to rubber-band select (hold Ctrl, ⌘, or Shift to add to the selection); Ctrl+Wheel zooms the grid / drifts the list; Ctrl+Middle toggles autoscroll.</p>
-    </div>
-
-    <div class="settings-group">
       <div class="settings-group-title">About</div>
       <div class="about-line"><span>Alt File Explorer</span><strong>v${esc(appInfo.version || '0.2.2')}</strong></div>
       <div class="cache-line about-whats-new">
@@ -979,6 +1040,18 @@ function settingsHtml() {
       <div class="about-line"><span>Build</span><strong>Tauri 2 · Rust · system WebView</strong></div>
       <div class="about-line"><span>Mode</span><strong>${appInfo.portable ? 'Portable' : 'Installed'}</strong></div>
       <div class="cache-line" id="settings-update-row">${updateRowHtml()}</div>
+    </div>
+    </div>
+    <div class="settings-panel" data-settings-panel="shortcuts" hidden>
+      <div class="settings-group">
+        <div class="shortcut-heading">
+          <div class="settings-group-title">Keyboard shortcuts</div>
+          <button type="button" class="mini-btn" id="settings-reset-shortcuts">Restore all defaults</button>
+        </div>
+        <p class="setting-desc">Click a binding, then press its replacement. Changes save automatically and replace all keys shown for that command. Escape cancels; Tab moves focus. Text editing and dialog navigation keep their standard keys. System-reserved shortcuts may not reach the app.</p>
+        <div id="settings-shortcuts">${shortcutRows()}</div>
+        <p class="setting-desc">Mouse gestures are unchanged: drag in empty grid or list space to rubber-band select (hold Ctrl, ⌘, or Shift to add to the selection); Ctrl+Wheel zooms the grid / drifts the list; Ctrl+Middle toggles autoscroll.</p>
+      </div>
     </div>`;
 }
 
@@ -1004,6 +1077,7 @@ export function openSettings() {
   const stopUpdates = onUpdate(repaintUpdateRow);
   let stopShortcuts = () => {};
   const modal = openModal({
+    className: 'settings-modal',
     headerClass: 'settings-head',
     headerHtml: `
       <div class="settings-brand">
@@ -1019,7 +1093,8 @@ export function openSettings() {
     onClose: () => { stopUpdates(); stopShortcuts(); },
   });
   stopShortcuts = initShortcutEditor(body, () => app.refreshShortcutHints?.());
-  initSettingsSearch(body);
+  const settingsTabs = initSettingsTabs(body);
+  initSettingsSearch(body, settingsTabs);
 
   const shellSelect = body.querySelector('#settings-default-shell');
   api.terminalShells().then((options) => {

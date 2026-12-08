@@ -159,6 +159,15 @@ mark {
   align-items: center;
 }
 
+.settings-modal {
+  height: calc(100vh - 70px);
+}
+
+.settings-modal .modal-body {
+  flex: 1;
+  min-height: 0;
+}
+
 .settings-brand {
   display: flex;
   align-items: center;
@@ -4203,6 +4212,56 @@ body.panning * {
 
 .settings-search input::placeholder {
   color: var(--dim);
+}
+
+.settings-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 10px 0 2px;
+  padding: 3px;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.settings-tab {
+  position: relative;
+  flex: 1;
+  height: 26px;
+  padding: 0 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dim);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.settings-tab-count {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  color: var(--dim);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-tab:hover {
+  color: var(--text);
+}
+
+.settings-tab.active {
+  background: var(--panel);
+  color: var(--accent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+.settings-tab:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
 }
 
 .settings-empty {

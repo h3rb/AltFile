@@ -251,6 +251,9 @@ treemap visualization of any folder — and it builds as a portable executable f
   **Newer** and **Older** buttons page through every release back to v0.2.0, so the history is browsable offline.
 - **Settings search**: a search box at the top of Settings filters the list as you type; a matching group title
   shows that whole group, and groups with no matching settings collapse, with a clear message when nothing matches.
+- **Settings tabs**: Settings splits into **General** and **Keyboard shortcuts** tabs. While searching, each tab
+  shows its own result count and the dialog switches to whichever tab has matches; the dialog keeps a constant
+  height, so paging between tabs or filtering never resizes it.
 - **Portable mode**: place `portable.txt` next to the executable and settings, session, and thumbnails are kept
   in a `data` folder beside it. On Windows the WebView2 profile moves there too.
 - **Session restore**: tabs (including the active one), bookmarks, recent folders, thumbnail size, panel state,
