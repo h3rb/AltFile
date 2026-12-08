@@ -1,11 +1,11 @@
 # Devlog
 
 A chronological record of how Alt File Explorer was built, from an empty repository on 2026-11-03 to the
-current tree. It is reconstructed from the session export kept in `untracked/` (205 requests), the git history
+current tree. It is reconstructed from the session export kept in `untracked/` (207 requests), the git history
 and the published GitHub release notes; every milestone below corresponds to a real commit or release.
 
-**Shape of the project so far:** 205 user requests, 42 commits, 35 tags (`preview`, `v0.1.0`, `v0.2.0`–`v0.2.32`)
-and 34 published releases (including the `preview` pre-release) in four weeks. Development runs in request
+**Shape of the project so far:** 207 user requests, 44 commits, 36 tags (`preview`, `v0.1.0`, `v0.2.0`–`v0.2.33`)
+and 35 published releases (including the `preview` pre-release) in four weeks. Development runs in request
 batches: a feature request or a group of related refinements, then "commit, push, tag, release", which produces
 one broad commit, one annotated tag and one release — carrying five platform assets since `v0.2.8`.
 
@@ -295,6 +295,16 @@ bullets drawn from the chapters above. Paging re-renders the title and body in p
 open behind it, and the whole archive is a hardcoded `RELEASE_NOTES` table in
 [settings.js](../ui/js/settings.js), updated at cut time.
 
+## 16. Scoped settings search (v0.2.33, Dec 7)
+
+`v0.2.33` added a search box at the very top of the Settings modal. Typing filters the panels live: a query that
+matches a group title keeps that whole group, while any other query narrows each group to the individual rows,
+cache lines, shortcut rows and data-dir block whose text contains it, collapsing groups that end up empty. When
+nothing matches, a centered message echoes the query. The filter is case-insensitive, runs on every keystroke,
+and is reapplied whenever the shortcut list rebuilds itself, so a rebind never reveals rows the query had hidden.
+The whole feature is a small `initSettingsSearch` helper in [settings.js](../ui/js/settings.js) plus a `.settings-search`
+input and an empty-state line in [app.css](../ui/app.css).
+
 ## Recurring patterns
 
 
@@ -535,6 +545,8 @@ Each row is one user request in the session export; `#` is its position.
 | 203 | v0.2.32 | Add previous/next buttons to browse older releases |
 | 204 | v0.2.32 | Relabel as Newer/Older and cover every release since the .1→.2 rollover |
 | 205 | v0.2.32 | Commit, push, tag, release |
+| 206 | v0.2.33 | Textbox in Settings that scopes the visible settings |
+| 207 | v0.2.33 | Commit, push, tag, release |
 
 ## See also
 

@@ -249,6 +249,8 @@ treemap visualization of any folder — and it builds as a portable executable f
   checks and downloads stay quiet and can be retried there.
 - **What's New**: **Settings → About → What's New In This Version** lists the highlights of the installed release;
   **Newer** and **Older** buttons page through every release back to v0.2.0, so the history is browsable offline.
+- **Settings search**: a search box at the top of Settings filters the list as you type; a matching group title
+  shows that whole group, and groups with no matching settings collapse, with a clear message when nothing matches.
 - **Portable mode**: place `portable.txt` next to the executable and settings, session, and thumbnails are kept
   in a `data` folder beside it. On Windows the WebView2 profile moves there too.
 - **Session restore**: tabs (including the active one), bookmarks, recent folders, thumbnail size, panel state,

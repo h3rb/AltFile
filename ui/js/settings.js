@@ -24,6 +24,19 @@ const NESTED_SHARE_LABELS = {
 
 const RELEASE_NOTES = [
   {
+    version: '0.2.33',
+    sections: [
+      {
+        title: 'Settings search',
+        items: [
+          'A search box at the top of Settings filters the list live as you type.',
+          'Matching a group title shows the whole group; otherwise only settings whose text matches stay visible, and empty groups collapse.',
+          'A clear message appears when nothing matches, and the filter survives shortcut-list updates.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.2.32',
     sections: [
       {
@@ -560,6 +573,34 @@ function shortcutRows() {
       </div>`).join('')}`).join('');
 }
 
+function initSettingsSearch(body) {
+  const input = body.querySelector('#settings-search');
+  const empty = body.querySelector('#settings-empty');
+  const groups = [...body.querySelectorAll('.settings-group')];
+  const apply = () => {
+    const query = input.value.trim().toLowerCase();
+    let visibleGroups = 0;
+    for (const group of groups) {
+      const title = group.querySelector('.settings-group-title');
+      const titleMatch = Boolean(query) && title && title.textContent.toLowerCase().includes(query);
+      const units = [...group.querySelectorAll('.setting-row, .cache-line, .about-line, .shortcut-row, .settings-code')];
+      let groupVisible = false;
+      for (const unit of units) {
+        const match = !query || titleMatch || unit.textContent.toLowerCase().includes(query);
+        unit.hidden = !match;
+        if (match) groupVisible = true;
+      }
+      if (!units.length) groupVisible = !query;
+      group.hidden = !groupVisible;
+      if (groupVisible) visibleGroups++;
+    }
+    empty.hidden = !query || visibleGroups > 0;
+    empty.textContent = `No settings match “${input.value.trim()}”.`;
+  };
+  input.addEventListener('input', apply);
+  body.applySettingsFilter = apply;
+}
+
 function initShortcutEditor(body, onChange) {
   const list = body.querySelector('#settings-shortcuts');
   let editing = null;
@@ -567,6 +608,7 @@ function initShortcutEditor(body, onChange) {
   const render = (focusId) => {
     editing = null;
     list.innerHTML = shortcutRows();
+    body.applySettingsFilter?.();
     if (focusId) list.querySelector(`[data-rebind="${focusId}"]`)?.focus({ preventScroll: true });
   };
   const message = (text) => {
@@ -691,6 +733,11 @@ function settingsHtml() {
   const tab = activeTab();
   const appInfo = state.app || {};
   return `
+    <div class="settings-search">
+      ${icon('search', 13)}
+      <input id="settings-search" type="search" placeholder="Search settings…" autocomplete="off" spellcheck="false" aria-label="Search settings">
+    </div>
+    <div class="settings-empty" id="settings-empty" hidden></div>
     <div class="settings-group">
       <div class="settings-group-title">Appearance</div>
       <div class="setting-row">
@@ -972,6 +1019,7 @@ export function openSettings() {
     onClose: () => { stopUpdates(); stopShortcuts(); },
   });
   stopShortcuts = initShortcutEditor(body, () => app.refreshShortcutHints?.());
+  initSettingsSearch(body);
 
   const shellSelect = body.querySelector('#settings-default-shell');
   api.terminalShells().then((options) => {

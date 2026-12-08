@@ -4173,6 +4173,45 @@ body.panning * {
   text-transform: uppercase;
 }
 
+.settings-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 2px;
+  padding: 0 10px;
+  height: 30px;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--dim);
+}
+
+.settings-search:focus-within {
+  border-color: var(--accent);
+}
+
+.settings-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  outline: none;
+}
+
+.settings-search input::placeholder {
+  color: var(--dim);
+}
+
+.settings-empty {
+  padding: 26px 4px;
+  color: var(--dim);
+  font-size: 11.5px;
+  text-align: center;
+}
+
 .setting-row {
   display: flex;
   align-items: center;
