@@ -48,6 +48,7 @@ one broad commit, one annotated tag and one release — carrying five platform a
 | `v0.2.30` | 2026-12-03 | `5208ca0` | Middle ellipsis and a preview Play/Stop toggle |
 | `v0.2.31` | 2026-12-03 | `23d8e96` | Window restore, tab drag reordering, playlist browser |
 | `v0.2.32` | 2026-12-03 | `f5c7dbb` | What's New release-history dialog in Settings |
+| `v0.2.33` | 2026-12-07 | `bd9424c` | Settings search |
 
 ## 1. Genesis: an empty folder to v0.1.0 (Nov 3–4)
 
