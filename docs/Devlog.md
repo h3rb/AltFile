@@ -50,6 +50,7 @@ one broad commit, one annotated tag and one release — carrying five platform a
 | `v0.2.32` | 2026-12-03 | `f5c7dbb` | What's New release-history dialog in Settings |
 | `v0.2.33` | 2026-12-07 | `bd9424c` | Settings search |
 | `v0.2.34` | 2026-12-07 | `e6b9b54` | Tabbed Settings, scoped counts, fixed height |
+| `v0.2.35` | 2026-12-07 | `669e203` | Media concatenation and the completed-operations list |
 
 ## 1. Genesis: an empty folder to v0.1.0 (Nov 3–4)
 
