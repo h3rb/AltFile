@@ -1,11 +1,11 @@
 # Devlog
 
 A chronological record of how Alt File Explorer was built, from an empty repository on 2026-11-03 to the
-current tree. It is reconstructed from the session export kept in `untracked/` (211 requests), the git history
+current tree. It is reconstructed from the session export kept in `untracked/` (214 requests), the git history
 and the published GitHub release notes; every milestone below corresponds to a real commit or release.
 
-**Shape of the project so far:** 211 user requests, 46 commits, 37 tags (`preview`, `v0.1.0`, `v0.2.0`–`v0.2.34`)
-and 36 published releases (including the `preview` pre-release) in five weeks. Development runs in request
+**Shape of the project so far:** 214 user requests, 48 commits, 38 tags (`preview`, `v0.1.0`, `v0.2.0`–`v0.2.35`)
+and 37 published releases (including the `preview` pre-release) in five weeks. Development runs in request
 batches: a feature request or a group of related refinements, then "commit, push, tag, release", which produces
 one broad commit, one annotated tag and one release — carrying five platform assets since `v0.2.8`.
 
@@ -318,6 +318,21 @@ scrolling body, so paging and filtering never resize the window. Changes live in
 and `initSettingsSearch` in [settings.js](../ui/js/settings.js) and the `.settings-tabs` / `.settings-tab-count` /
 `.settings-modal` rules in [app.css](../ui/app.css).
 
+## 18. Media concatenation and the completed-operations list (v0.2.35, Dec 7)
+
+`v0.2.35` turned the operation queue into a general job runner. Right-clicking a series of audio or video files —
+or a single folder containing them — now offers **Concatenate**: a dialog lists the chosen files in natural order
+with a drag handle per row, removes entries with an animated collapse, and decides by majority whether only audio
+or only video targets are offered (the minority kind is noted and dropped). Format and quality pickers map to
+codec presets in the new [concat.rs](../src-tauri/src/concat.rs), which probes inputs with `ffprobe`, normalizes
+sample rates/layouts (or pads video with a silent audio track), runs ffmpeg's concat filter into a temp file, and
+renames it over the target only on success; a name conflict is confirmed inline. The job is a normal queue entry
+(`queueConcat` in [ops.js](../ui/js/ops.js)) that starts immediately when nothing else is running and reports
+`out_time` progress as a percentage. The tab itself ([queue.js](../ui/js/queue.js)) gained a two-section layout:
+the active queue above, finished entries in a **Completed** list below, separated by a draggable divider whose
+fraction is persisted as `queueSplit` in the session, plus a **Clear List** button that empties the finished side
+after an *Are you sure?* confirmation.
+
 ## Recurring patterns
 
 
@@ -564,6 +579,9 @@ Each row is one user request in the session export; `#` is its position.
 | 209 | v0.2.34 | Right-justified (x) result counts per tab while scoped |
 | 210 | v0.2.34 | Keep the Settings dialog a constant maximal height |
 | 211 | v0.2.34 | Commit, push, tag, release |
+| 212 | v0.2.35 | Right-click a series of audio or video files (or a folder of them) and concatenate them in a drag-ordered dialog with format and quality options |
+| 213 | v0.2.35 | Show completed operations in a bottom list with a remembered draggable divider and a confirmed Clear List button |
+| 214 | v0.2.35 | Commit, push, tag, release |
 
 ## See also
 

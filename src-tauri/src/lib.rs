@@ -1,5 +1,6 @@
 mod archive;
 mod code;
+mod concat;
 mod disk;
 mod export;
 mod extract;
@@ -431,6 +432,8 @@ pub fn run() {
             code::code_summary,
             fsops::copy_paths,
             fsops::delete_paths,
+            concat::concat_available,
+            concat::concat_media,
             fsops::create_folder,
             fsops::rename_path,
             fsops::watch_directory,

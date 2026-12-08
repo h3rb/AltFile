@@ -212,8 +212,15 @@ treemap visualization of any folder — and it builds as a portable executable f
 - **File operation queue**: copies, moves, deletes and archive extractions run through a dedicated
   **File operations** tab. The tab opens on its own (without stealing focus from the current folder) when
   something is queued, and can also be reached from **More actions → File operations**. Operations run one at
-  a time with a live progress bar and per-item result; finished entries can be cleared, and the tab survives
+  a time with a live progress bar and per-item result. The tab splits into the active queue above and a
+  **Completed** list below, separated by a divider you can drag (the split is remembered, double-click resets
+  it); **Clear List** empties the finished side after an "Are you sure?" confirmation, and the tab survives
   restarts like any other tab.
+- **Media concatenation**: right-click two or more audio or video files, or a folder containing them, and
+  choose **Concatenate**. The dialog shows the files in order — drag to reorder, remove entries — and offers
+  target format and quality for whichever kind is the majority (audio-only or video-only). If ffmpeg is
+  installed the job queues as a File operation and starts immediately when the queue is empty, producing one
+  file with the media joined in the shown order; an existing target asks before it is replaced.
 - **Playlist browser**: **More actions → Playlist browser** opens a tab listing every saved playlist as an
   accordion. Expand a playlist to play or trim its tracks, click its name to rename it in place, drag it by
   the handle to reorder the list, and export it as a standard M3U file. **New playlist** creates one and

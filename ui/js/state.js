@@ -50,6 +50,7 @@ export const state = {
   showPlaylists: false,
   reopenLastWindow: true,
   windowBounds: null,
+  queueSplit: 0.66,
   selectedPlaylistId: null,
   clipboard: { paths: [], cut: false },
   preview: { open: true, token: 0 },
@@ -222,6 +223,9 @@ export async function loadSession() {
     state.showPlaylists = saved.showPlaylists === true;
     state.reopenLastWindow = saved.reopenLastWindow !== false;
     state.windowBounds = normalizeWindowBounds(saved.windowBounds);
+    if (Number.isFinite(saved.queueSplit)) {
+      state.queueSplit = clamp(saved.queueSplit, 0.25, 0.85);
+    }
     if (Number.isFinite(saved.themeHue)) {
       state.themeHue = ((saved.themeHue % 360) + 360) % 360;
     }
@@ -308,6 +312,7 @@ export function captureSession() {
     showPlaylists: state.showPlaylists,
     reopenLastWindow: state.reopenLastWindow,
     windowBounds: state.windowBounds,
+    queueSplit: state.queueSplit,
     selectedPlaylistId: state.selectedPlaylistId,
     previewOpen: state.preview.open,
     mediaQueue: state.media.queue

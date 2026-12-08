@@ -5530,15 +5530,23 @@ body.panning * {
 
 .queue-pane {
   position: relative;
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-width: 0;
   min-height: 0;
-  overflow: auto;
-  padding: 18px 22px 24px;
+  overflow: hidden;
+  padding: 18px 22px 0;
+}
+
+.queue-resizing {
+  user-select: none;
+  cursor: row-resize;
 }
 
 .queue-head {
   display: flex;
+  flex: none;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
@@ -5558,11 +5566,128 @@ body.panning * {
   font-size: 11.5px;
 }
 
+.queue-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.queue-section {
+  display: flex;
+  flex-direction: column;
+  flex-basis: 0;
+  flex-shrink: 1;
+  min-height: 0;
+}
+
+.queue-section-active {
+  min-height: 96px;
+}
+
+.queue-section-completed {
+  min-height: 120px;
+}
+
 .queue-list {
   display: flex;
   flex-direction: column;
+  flex: 1;
+  min-height: 0;
   gap: 8px;
-  padding-top: 14px;
+  padding: 10px 0 12px;
+  overflow-y: auto;
+}
+
+.queue-section-completed .queue-list {
+  padding-bottom: 18px;
+}
+
+.queue-divider {
+  position: relative;
+  flex: none;
+  height: 14px;
+  margin: 2px 0;
+  cursor: row-resize;
+  outline: none;
+}
+
+.queue-divider::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: var(--border-soft);
+  transition: background 0.12s ease;
+}
+
+.queue-divider::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 34px;
+  height: 3px;
+  margin: -1.5px 0 0 -17px;
+  border-radius: 2px;
+  background: var(--border);
+  transition: background 0.12s ease;
+}
+
+.queue-divider:hover::before,
+.queue-divider:focus-visible::before,
+.queue-divider.dragging::before {
+  background: var(--accent-line);
+}
+
+.queue-divider:hover::after,
+.queue-divider:focus-visible::after,
+.queue-divider.dragging::after {
+  background: var(--accent);
+}
+
+.queue-section-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 0 4px;
+}
+
+.queue-section-head h3 {
+  margin: 0;
+  color: var(--dim);
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.queue-section-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.queue-section-count {
+  color: var(--dim);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-queue-clear]:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.queue-section-empty {
+  padding: 18px 4px;
+  text-align: center;
+  color: var(--dim);
+  font-size: 11.5px;
 }
 
 .op-row {
@@ -5708,7 +5833,7 @@ body.panning * {
 
 .queue-empty {
   max-width: 420px;
-  margin: 12vh auto 0;
+  margin: 40px auto 0;
   text-align: center;
   color: var(--dim);
 }
@@ -5998,4 +6123,186 @@ body.panning * {
    overflow so a late layout pass never paints a second, end-side ellipsis. */
 [data-mid][data-mid][data-mid] {
   text-overflow: clip;
+}
+
+/* Concatenate dialog */
+.concat-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.concat-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(251, 113, 133, 0.28);
+  border-radius: 8px;
+  background: rgba(251, 113, 133, 0.08);
+  color: #ffc2cb;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.concat-notice.soft {
+  border-color: var(--border-soft);
+  background: rgba(var(--accent-rgb), 0.05);
+  color: var(--muted);
+}
+
+.concat-notice [data-icon],
+.concat-notice svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.concat-notice code {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 10.5px;
+}
+
+.concat-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 2px;
+  color: var(--dim);
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.concat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  max-height: 260px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.concat-list.reordering {
+  user-select: none;
+}
+
+.concat-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: 7px;
+  background: var(--panel);
+}
+
+.concat-row.dragging {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.concat-grip {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  color: var(--dim);
+  opacity: 0.55;
+  cursor: grab;
+}
+
+.concat-grip:hover {
+  opacity: 1;
+}
+
+.concat-row.dragging .concat-grip {
+  cursor: grabbing;
+}
+
+.concat-index {
+  flex: none;
+  width: 18px;
+  color: var(--dim);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.concat-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 550;
+}
+
+.concat-size {
+  flex: none;
+  color: var(--dim);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.concat-remove {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--dim);
+  opacity: 0;
+}
+
+.concat-row:hover .concat-remove,
+.concat-remove:focus-visible {
+  opacity: 1;
+}
+
+.concat-remove:hover {
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.12);
+}
+
+.concat-hint {
+  margin: 0;
+  color: var(--dim);
+  font-size: 11px;
+}
+
+.concat-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.concat-conflict {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(251, 113, 133, 0.32);
+  border-radius: 8px;
+  background: rgba(251, 113, 133, 0.08);
+}
+
+.concat-conflict-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #ffc2cb;
+  font-size: 12px;
+}
+
+.concat-conflict .btn {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  font-size: 11.5px;
 }

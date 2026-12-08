@@ -24,6 +24,27 @@ const NESTED_SHARE_LABELS = {
 
 const RELEASE_NOTES = [
   {
+    version: '0.2.35',
+    sections: [
+      {
+        title: 'Media concatenation',
+        items: [
+          'Right-click two or more audio or video files, or a folder containing them, and choose Concatenate to open an order dialog that joins them into one file.',
+          'Drag the rows to reorder, remove entries, pick the target format and quality, and name the result; the majority kind decides whether audio or video is offered.',
+          'The job queues as a single File operation — clicking Queue when it is alone starts it immediately — and reports live progress in the tab.',
+        ],
+      },
+      {
+        title: 'Completed operations',
+        items: [
+          'The File operations tab now splits into the active queue on top and a Completed list along the bottom.',
+          'Drag the divider between them to resize; the split is remembered across restarts, and double-clicking the divider resets it.',
+          'Clear List beside the Completed title empties the finished entries after an "Are you sure?" confirmation.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.2.34',
     sections: [
       {

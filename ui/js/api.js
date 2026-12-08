@@ -64,6 +64,9 @@ export const api = {
   deletePaths: (items) => invoke('delete_paths', { items }),
   createFolder: (parent, name) => invoke('create_folder', { parent, name }),
   renamePath: (path, newName) => invoke('rename_path', { path, newName }),
+  concatAvailable: () => invoke('concat_available'),
+  concatMedia: (paths, output, kind, quality) =>
+    invoke('concat_media', { paths, output, kind, quality }),
   watchDirectory: (path) => invoke('watch_directory', { path }),
   thumbnail: (path, size, force = false) => invoke('thumbnail', { path, size, force }),
   cacheStats: () => invoke('thumbnail_cache_stats'),

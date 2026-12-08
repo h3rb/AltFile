@@ -27,6 +27,7 @@ import * as preview from './preview.js';
 import * as player from './player.js';
 import * as viz from './viz.js';
 import * as ops from './ops.js';
+import { openConcatDialog } from './concat.js';
 import { initQueue, renderQueue } from './queue.js';
 import * as playlistbrowser from './playlistbrowser.js';
 import * as palette from './palette.js';
@@ -1124,6 +1125,8 @@ function entryMenu(entry, x, y, selection = null) {
   const soundfont = single && isSoundfontEntry(entry);
   const soundfontActive = soundfont && state.soundFont && state.soundFont.toLowerCase() === entry.path.toLowerCase();
   const playable = targets.filter((item) => !item.isDir && (item.kind === 'audio' || item.kind === 'video'));
+  const audioCount = playable.filter((item) => item.kind === 'audio').length;
+  const concatCandidate = targets.some((item) => item.isDir) || audioCount >= 2 || playable.length - audioCount >= 2;
   const systemMenu = systemMenuItem(entry.path);
   if (!single) systemMenu.hidden = true;
   showMenu({
@@ -1148,6 +1151,12 @@ function entryMenu(entry, x, y, selection = null) {
         icon: 'playlist',
         hidden: !playable.length,
         onClick: () => player.addToPlaylist(playable),
+      },
+      {
+        label: 'Concatenate…',
+        icon: 'layers',
+        hidden: !concatCandidate,
+        onClick: () => openConcatDialog(targets),
       },
       {
         label: 'Show playlist',

@@ -310,6 +310,32 @@ export async function revealEntry(entry) {
   }
 }
 
+export function queueConcat({ paths, output, kind, quality }) {
+  if (!paths || paths.length < 2) return null;
+  const count = paths.length;
+  const item = enqueue({
+    kind: 'concat',
+    title: `Concatenate ${humanCount(count)} ${kind} files`,
+    detail: output,
+    total: 0,
+    run: async () => {
+      await api.concatMedia(paths, output, kind, quality);
+      const tab = activeTab();
+      if (tab && samePath(dirname(output), tab.path)) {
+        await refreshFiles({ silent: true });
+        selectPath(output);
+      }
+      toast(`Created “${basename(output)}”`, {
+        type: 'success',
+        icon: 'layers',
+        timeout: 6500,
+        action: { label: 'Open', onClick: () => app.openPath?.(output) },
+      });
+    },
+  });
+  return item;
+}
+
 export async function showProperties(entry) {
   const list = targetEntries(entry ? [entry] : null);
   if (!list.length) return;
@@ -368,6 +394,13 @@ export async function showProperties(entry) {
 
 function onProgress(payload) {
   if (!payload || !queueActive) return;
+  if (queueActive.kind === 'concat') {
+    if (payload.op !== 'concat') return;
+    queueActive.done = payload.done || 0;
+    queueActive.total = payload.total || queueActive.total;
+    emitQueue();
+    return;
+  }
   if (queueActive.kind !== 'copy' && queueActive.kind !== 'move') return;
   queueActive.done = payload.done || 0;
   queueActive.current = payload.current || '';

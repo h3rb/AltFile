@@ -53,7 +53,7 @@ Commands are declared in the `invoke_handler` in [lib.rs](../src-tauri/src/lib.r
 | Previews | `text_preview`, `mesh_bounds`, `mesh_geometry`, `thumbnail`, `thumbnail_cache_stats`, `clear_thumbnail_cache` |
 | Archives and discs | `archive_summary`, `disc_summary`, `archive_extract`, `iso_info` |
 | Network | `network_places`, `network_computers`, `cross_device_places` |
-| File operations | `open_path`, `open_url`, `reveal_path`, `copy_text`, `copy_paths`, `delete_paths`, `create_folder`, `rename_path` |
+| File operations | `open_path`, `open_url`, `reveal_path`, `copy_text`, `copy_paths`, `delete_paths`, `create_folder`, `rename_path`, `concat_available`, `concat_media` |
 | Visualization | `viz_scan`, `cancel_scan`, `viz_watch`, `viz_cache_get`, `viz_cache_put` |
 | Shell menu | `shell_menu_items`, `shell_menu_invoke` |
 | Storage | `load_settings`, `save_settings`, `save_png`, `save_bytes` |
@@ -241,10 +241,13 @@ they stay hidden until the device reconnects.
 ## File operations and the queue
 
 [ops.js](../ui/js/ops.js) implements the queue: operations are serialized, each emits progress, and the queue
-view ([queue.js](../ui/js/queue.js)) renders it in a dedicated tab. Copy/move use `fsops::copy_paths` with the
-`cut` flag (collision-safe target names via `unique_target`), delete uses the `trash` crate, and extraction
-delegates to `archive_extract`. Long operations report progress through `op:progress`. Rename, new folder,
-properties, reveal and open stay synchronous commands.
+view ([queue.js](../ui/js/queue.js)) renders it in a dedicated tab split into an active list and a Completed
+list below a persisted draggable divider. Copy/move use `fsops::copy_paths` with the
+`cut` flag (collision-safe target names via `unique_target`), delete uses the `trash` crate, extraction
+delegates to `archive_extract`, and concatenation to [concat.rs](../src-tauri/src/concat.rs), which locates
+`ffmpeg`/`ffprobe` (override env, exe dir, PATH and common install dirs), probes and normalizes the inputs,
+runs the concat filter into a temp file and renames it over the target. Long operations report progress
+through `op:progress`. Rename, new folder, properties, reveal and open stay synchronous commands.
 
 Tabs carry a `kind` of `folder`, `queue` or `playlists`. Non-folder tabs have an empty path and history,
 skip directory listing and status calculations in [files.js](../ui/js/files.js), and are dispatched by
@@ -301,6 +304,7 @@ Data locations are documented in the README under **Transparent Footprint**.
 | [player.js](../ui/js/player.js) | Playback queue, audio engines, playlists |
 | [playlistbrowser.js](../ui/js/playlistbrowser.js) | Playlist browser tab: accordion, inline rename, reorder, track trimming, M3U export |
 | [ops.js](../ui/js/ops.js) / [queue.js](../ui/js/queue.js) | File operations and the operations tab |
+| [concat.js](../ui/js/concat.js) | Concatenate dialog: drag ordering, target format and quality, queue handoff |
 | [dialogs.js](../ui/js/dialogs.js) | Toasts, prompts, confirms, properties and modal shell |
 | [sidebar.js](../ui/js/sidebar.js) | Places, bookmarks, network and Cross Device groups, playlists |
 | [palette.js](../ui/js/palette.js) | Command palette and quick paths |
