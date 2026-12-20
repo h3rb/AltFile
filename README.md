@@ -11,6 +11,9 @@ treemap visualization of any folder — and it builds as a portable executable f
   slider, while the default position keeps the original teal exactly.
 - **Tab reordering**: drag any tab along the strip to move it — the tabs under the cursor slide aside as you
   go, and the order is saved with the session. Middle-clicking a tab closes it.
+- **Instant tab switching**: each open tab keeps its rendered view while you are away, so coming back skips
+  the loading screen and refreshes the folder silently; only entries that changed are patched in place.
+  Recently visited listings stay cached for 15 minutes, and treemap views restore without a repaint.
 - **Middle ellipsis**: a name or path that does not fit its card, list row, tab, breadcrumb, sidebar entry,
   queue row or preview list is cut in the middle (`an-extraordinar…nd-going.txt`, `…\Experiments\alt…\files.js`)
   instead of at the end. The start and the tail stay visible — the file extension or the last path segment is
@@ -167,10 +170,11 @@ treemap visualization of any folder — and it builds as a portable executable f
   preview's own video follows the player — starting, pausing, and staying in sync — and scrubbing the
   preview timeline seeks the player. While the file is playing, the preview's **Play** button turns into
   **Stop**, which ends playback and closes the player bar, exactly like the bar's close button; once the
-  file is paused it reads **Play** again and resumes from the same position. While audio plays, the
-  shading on grid thumbnails pulses subtly to
-  the beat (Web Audio analyser; disabled when the system asks for reduced motion), and the playing file's
-  card shows a live spectrum/oscilloscope overlay fed by the same analyser. Loop playback is on by default:
+  file is paused it reads **Play** again and resumes from the same position. While audio plays, grid
+  thumbnails react in three bands (disabled when the system asks for reduced motion): bass pulses the
+  thumbnail shading, mid-range tones slide its color around the theme hue, and treble sends bright glints
+  around the card rim. The playing file's card also shows a live spectrum/oscilloscope overlay fed by the
+  same audio graph. Loop playback is on by default:
   when a file ends it repeats, and turning Loop off lets playback advance to the next item as before. Toggle
   it from the repeat button in the player bar, the **Loop** button next to **Play** in audio and video
   previews, or **Settings → Playback → Loop playback**. The playlist panel header

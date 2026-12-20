@@ -24,6 +24,26 @@ const NESTED_SHARE_LABELS = {
 
 const RELEASE_NOTES = [
   {
+    version: '0.2.37',
+    sections: [
+      {
+        title: 'Instant tab switching',
+        items: [
+          'Switching back to a tab restores its view immediately — no "Opening folder" loader — and refreshes the folder quietly in the background.',
+          'Only entries that were added, removed or changed are patched in place; recently opened listings and treemap snapshots stay cached in memory.',
+        ],
+      },
+      {
+        title: 'Audio-reactive grid',
+        items: [
+          'Bass pulses grid thumbnails cleanly on each kick, filtered and gated by a rising edge so slow tails do not retrigger.',
+          'Mid tones slide the pulse color around your theme hue and ease back when they fade; treble adds bright sparkles around grid card rims.',
+          'All reactions still stop when playback ends, is muted or the system asks for reduced motion.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.2.36',
     sections: [
       {

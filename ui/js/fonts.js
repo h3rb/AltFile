@@ -63,18 +63,16 @@ function loadFamily(path, mtime) {
 function pump() {
   while (active < MAX_ACTIVE && queue.length) {
     const el = queue.shift();
-    if (!el.isConnected) continue;
     active += 1;
     const path = el.dataset.fontPath;
     const mtime = Number(el.dataset.fontMtime) || 0;
     loadFamily(path, mtime)
       .then((family) => {
-        if (!el.isConnected) return;
         el.style.setProperty('--specimen-font', `"${family}"`);
         el.classList.add('font-ready');
       })
       .catch(() => {
-        if (el.isConnected) el.classList.add('font-failed');
+        el.classList.add('font-failed');
       })
       .finally(() => {
         active -= 1;

@@ -458,6 +458,7 @@ async function navigate(path, options = {}) {
     tab.index = tab.history.length - 1;
   }
   tab.path = target;
+  tab.viewCache = null;
   tab.query = '';
   state.searchToken += 1;
   state.searchResults = null;
@@ -481,6 +482,7 @@ async function goHistory(offset) {
   if (next < 0 || next >= tab.history.length) return;
   tab.index = next;
   tab.path = tab.history[next];
+  tab.viewCache = null;
   tab.query = '';
   state.searchToken += 1;
   state.searchResults = null;
@@ -581,8 +583,12 @@ function openQueueTab({ activate = true } = {}) {
   }
   const previous = activeTab();
   if (previous) {
-    const scroll = document.getElementById('files-scroll');
-    previous.scrollTop = scroll?.scrollTop || 0;
+    if (activate && previous.kind === 'folder') {
+      files.stashActiveView(previous);
+    } else {
+      const scroll = document.getElementById('files-scroll');
+      previous.scrollTop = scroll?.scrollTop || 0;
+    }
   }
   const tab = createTab('', { kind: 'queue' });
   state.tabs.push(tab);
@@ -592,6 +598,7 @@ function openQueueTab({ activate = true } = {}) {
     state.searchToken += 1;
     state.searchResults = null;
     state.searching = false;
+    syncSearchUi();
   }
   renderChrome();
   scheduleSave();
@@ -606,8 +613,12 @@ function openPlaylistTab({ activate = true } = {}) {
   }
   const previous = activeTab();
   if (previous) {
-    const scroll = document.getElementById('files-scroll');
-    previous.scrollTop = scroll?.scrollTop || 0;
+    if (activate && previous.kind === 'folder') {
+      files.stashActiveView(previous);
+    } else {
+      const scroll = document.getElementById('files-scroll');
+      previous.scrollTop = scroll?.scrollTop || 0;
+    }
   }
   const tab = createTab('', { kind: 'playlists' });
   state.tabs.push(tab);
@@ -617,6 +628,7 @@ function openPlaylistTab({ activate = true } = {}) {
     state.searchToken += 1;
     state.searchResults = null;
     state.searching = false;
+    syncSearchUi();
   }
   renderChrome();
   scheduleSave();
@@ -626,8 +638,12 @@ function openPlaylistTab({ activate = true } = {}) {
 async function openTab(path, options = {}) {
   const previous = activeTab();
   if (previous) {
-    const scroll = document.getElementById('files-scroll');
-    previous.scrollTop = scroll?.scrollTop || 0;
+    if (previous.kind === 'folder') {
+      files.stashActiveView(previous);
+    } else {
+      const scroll = document.getElementById('files-scroll');
+      previous.scrollTop = scroll?.scrollTop || 0;
+    }
   }
   const tab = createTab(
     path || (previous?.kind === 'folder' ? previous.path : '') || state.app?.home || '/',
@@ -655,29 +671,43 @@ async function activateTab(id) {
   if (id === state.activeId) return;
   const previous = activeTab();
   if (previous) {
-    const scroll = document.getElementById('files-scroll');
-    previous.scrollTop = scroll?.scrollTop || 0;
+    if (previous.kind === 'folder') {
+      files.stashActiveView(previous);
+    } else {
+      const scroll = document.getElementById('files-scroll');
+      previous.scrollTop = scroll?.scrollTop || 0;
+    }
   }
   state.activeId = id;
   const tab = activeTab();
   if (!tab) return;
+  tab.query = '';
+  state.searchToken += 1;
+  state.searchResults = null;
+  state.searching = false;
   if (tab.kind !== 'folder') {
-    tab.query = '';
-    state.searchToken += 1;
-    state.searchResults = null;
-    state.searching = false;
     syncSearchUi();
     renderChrome();
     scheduleSave();
     return;
   }
-  tab.query = '';
-  state.searchToken += 1;
-  state.searchResults = null;
-  state.searching = false;
   syncSearchUi();
+  const restored = files.restoreView(tab);
   renderChrome();
+  if (restored) {
+    const scroll = document.getElementById('files-scroll');
+    if (scroll) scroll.scrollTop = tab.scrollTop || 0;
+    if (tab.view === 'viz') viz.ensureViz();
+    await files.refreshFiles({ silent: true });
+    if (state.activeId !== tab.id) return;
+    const after = document.getElementById('files-scroll');
+    if (after) after.scrollTop = tab.scrollTop || 0;
+    if (tab.view === 'viz') viz.ensureViz();
+    scheduleSave();
+    return;
+  }
   await files.refreshFiles();
+  if (state.activeId !== tab.id) return;
   const scroll = document.getElementById('files-scroll');
   if (scroll) scroll.scrollTop = tab.scrollTop || 0;
   if (tab.view === 'viz') viz.ensureViz();
@@ -687,19 +717,60 @@ async function activateTab(id) {
 async function closeTab(id) {
   const index = state.tabs.findIndex((tab) => tab.id === id);
   if (index < 0) return;
+  const closing = state.tabs[index];
   const wasActive = state.activeId === id;
+  if (wasActive && closing.kind === 'folder') {
+    files.stashActiveView(closing, { discard: true });
+  } else if (!wasActive) {
+    closing.viewCache = null;
+  }
   state.tabs.splice(index, 1);
   if (!state.tabs.length) {
     const tab = createTab(state.app?.home || '/');
     state.tabs.push(tab);
     state.activeId = tab.id;
-    await files.refreshFiles();
-  } else if (wasActive) {
-    const next = state.tabs[Math.min(index, state.tabs.length - 1)];
-    state.activeId = next.id;
+    tab.query = '';
+    state.searchToken += 1;
     state.searchResults = null;
     state.searching = false;
-    if (next.kind === 'folder') await files.refreshFiles();
+    syncSearchUi();
+    renderChrome();
+    await files.refreshFiles();
+    scheduleSave();
+    return;
+  }
+  if (wasActive) {
+    const next = state.tabs[Math.min(index, state.tabs.length - 1)];
+    state.activeId = next.id;
+    next.query = '';
+    state.searchToken += 1;
+    state.searchResults = null;
+    state.searching = false;
+    syncSearchUi();
+    if (next.kind === 'folder') {
+      const restored = files.restoreView(next);
+      renderChrome();
+      if (restored) {
+        const scroll = document.getElementById('files-scroll');
+        if (scroll) scroll.scrollTop = next.scrollTop || 0;
+        if (next.view === 'viz') viz.ensureViz();
+        await files.refreshFiles({ silent: true });
+        if (state.activeId === next.id) {
+          const after = document.getElementById('files-scroll');
+          if (after) after.scrollTop = next.scrollTop || 0;
+          if (next.view === 'viz') viz.ensureViz();
+        }
+      } else {
+        await files.refreshFiles();
+        if (state.activeId === next.id) {
+          const scroll = document.getElementById('files-scroll');
+          if (scroll) scroll.scrollTop = next.scrollTop || 0;
+          if (next.view === 'viz') viz.ensureViz();
+        }
+      }
+    } else {
+      renderChrome();
+    }
   }
   renderChrome();
   scheduleSave();
@@ -780,8 +851,12 @@ async function visualizeSubfoldersInTabs(path) {
 
   const previous = activeTab();
   if (previous) {
-    const scroll = document.getElementById('files-scroll');
-    previous.scrollTop = scroll?.scrollTop || 0;
+    if (previous.kind === 'folder') {
+      files.stashActiveView(previous);
+    } else {
+      const scroll = document.getElementById('files-scroll');
+      previous.scrollTop = scroll?.scrollTop || 0;
+    }
   }
   const extra = {
     view: 'viz',
@@ -832,6 +907,7 @@ async function setShowHidden(value) {
   const tab = activeTab();
   if (!tab) return;
   tab.showHidden = Boolean(value);
+  tab.viewCache = null;
   scheduleSave();
   await files.refreshFiles({ silent: true });
   files.renderFilters();

@@ -77,8 +77,8 @@ export function observePageTiles() {
   const targets = [...document.querySelectorAll('.page-tile[data-page-path]')];
 
   wanted.clear();
-  for (const tile of [...frames.keys()]) {
-    if (!tile.isConnected) unmount(tile);
+  for (const target of targets) {
+    if (frames.has(target)) updateScale(target);
   }
   if (observer) {
     observer.disconnect();

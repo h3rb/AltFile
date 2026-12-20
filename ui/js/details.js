@@ -172,7 +172,7 @@ function run(job, media) {
   resolveDetail(job)
     .then((detail) => {
       remember(job.key, detail);
-      if (job.el.isConnected) apply(job.el, detail);
+      apply(job.el, detail);
     })
     .catch(() => {
       remember(job.key, null);

@@ -33,10 +33,15 @@ for (const [kind, list] of Object.entries(EXT_GROUPS)) {
   for (const ext of list.split(' ')) EXT_KIND.set(ext, kind);
 }
 
+const MAX_VIZ_SNAPSHOTS = 6;
 let rects = [];
 let hoverPath = null;
 let paintFrame = 0;
+let paintDirty = false;
 let observer = null;
+let observerWrap = null;
+let renderedVizKey = null;
+const vizSnapshots = new Map();
 let refreshTimer = 0;
 let refreshInflight = false;
 let refreshQueued = false;
@@ -149,6 +154,23 @@ function vizKey(path, includeHidden) {
   return `${pathKey(path)}|${includeHidden ? '1' : '0'}|${state.nestedShare}`;
 }
 
+function canvasMatchesLayout(canvas) {
+  if (!canvas || canvas.width < 8 || canvas.height < 8) return false;
+  const cssWidth = canvas.clientWidth;
+  const cssHeight = canvas.clientHeight;
+  if (cssWidth < 4 || cssHeight < 4) return false;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  return canvas.width === Math.round(cssWidth * dpr) && canvas.height === Math.round(cssHeight * dpr);
+}
+
+function onVizResize() {
+  const canvas = document.querySelector('#viz-pane .viz-canvas');
+  if (!canvas) return;
+  if (canvas.clientWidth < 4 || canvas.clientHeight < 4) return;
+  if (renderedVizKey === state.viz.key && !paintDirty && canvasMatchesLayout(canvas)) return;
+  schedulePaint();
+}
+
 export function ensureViz() {
   const tab = activeTab();
   if (!tab) return;
@@ -158,13 +180,15 @@ export function ensureViz() {
     return;
   }
   if (state.viz.result && state.viz.tabKey === tabKey && !state.viz.error) {
-    // Keep the live canvas when only sizes or the file list changed underneath it.
-    if (document.querySelector('#viz-pane .viz-canvas')) {
-      refreshInsights();
+    const canvas = document.querySelector('#viz-pane .viz-canvas');
+    if (canvas && renderedVizKey === state.viz.key && !paintDirty && canvasMatchesLayout(canvas)) {
+      return;
+    }
+    if (canvas) {
       schedulePaint();
       return;
     }
-    renderViz();
+    renderViz({ restoreSnapshot: true });
     return;
   }
   loadViz(false);
@@ -179,12 +203,86 @@ export function syncVizWatch() {
   api.vizWatch(desired).catch(() => {});
 }
 
+function captureSnapshot(key = state.viz.key) {
+  if (!key || paintDirty || state.viz.loading || state.viz.error || !state.viz.result) return;
+  if (renderedVizKey !== key) return;
+  const canvas = document.querySelector('#viz-pane .viz-canvas');
+  if (!canvas || canvas.width < 8 || canvas.height < 8) return;
+  const cssWidth = canvas.clientWidth;
+  const cssHeight = canvas.clientHeight;
+  if (cssWidth < 4 || cssHeight < 4) return;
+  const bitmap = document.createElement('canvas');
+  bitmap.width = canvas.width;
+  bitmap.height = canvas.height;
+  const ctx = bitmap.getContext('2d');
+  if (!ctx) return;
+  ctx.drawImage(canvas, 0, 0);
+  const legend = document.getElementById('viz-legend');
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  vizSnapshots.delete(key);
+  vizSnapshots.set(key, {
+    key,
+    result: state.viz.result,
+    bitmap,
+    pixelWidth: canvas.width,
+    pixelHeight: canvas.height,
+    cssWidth,
+    cssHeight,
+    dpr,
+    rects: rects.map((rect) => ({ ...rect })),
+    focusPath: state.viz.focusPath,
+    selectedPath: state.viz.selectedPath,
+    legendHtml: legend?.innerHTML || '',
+    legendHidden: legend?.hidden ?? true,
+  });
+  while (vizSnapshots.size > MAX_VIZ_SNAPSHOTS) {
+    const oldest = vizSnapshots.keys().next().value;
+    if (oldest === undefined) break;
+    vizSnapshots.delete(oldest);
+  }
+}
+
+function restorableSnapshot() {
+  const key = state.viz.key;
+  if (!key || state.viz.loading || state.viz.error || !state.viz.result) return null;
+  const snapshot = vizSnapshots.get(key);
+  if (!snapshot || snapshot.result !== state.viz.result) return null;
+  return snapshot;
+}
+
+function applySnapshot(snapshot) {
+  const canvas = document.querySelector('#viz-pane .viz-canvas');
+  if (!canvas) return false;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (Math.abs(dpr - snapshot.dpr) > 0.01) return false;
+  if (Math.abs(canvas.clientWidth - snapshot.cssWidth) > 1) return false;
+  if (Math.abs(canvas.clientHeight - snapshot.cssHeight) > 1) return false;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return false;
+  canvas.width = snapshot.pixelWidth;
+  canvas.height = snapshot.pixelHeight;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(snapshot.bitmap, 0, 0);
+  rects = snapshot.rects.map((rect) => ({ ...rect }));
+  const legend = document.getElementById('viz-legend');
+  if (legend) {
+    legend.hidden = snapshot.legendHidden;
+    legend.innerHTML = snapshot.legendHtml;
+  }
+  hoverPath = null;
+  hideTooltip();
+  return true;
+}
+
 export async function loadViz(force = false, rootPath = null) {
   const tab = activeTab();
   if (!tab) return;
   const path = rootPath || tab.path;
   const includeHidden = tab.showHidden;
   const key = vizKey(path, includeHidden);
+  const previousKey = state.viz.key;
+  if (previousKey && previousKey !== key) captureSnapshot(previousKey);
 
   state.viz.key = key;
   if (!rootPath) state.viz.tabKey = key;
@@ -196,12 +294,21 @@ export async function loadViz(force = false, rootPath = null) {
   const token = ++state.viz.requestToken;
 
   const showCached = (entry) => {
-    state.viz.result = entry.result;
+    const result = entry.result;
+    const saved = vizSnapshots.get(key);
+    const validSaved = saved && saved.result === result ? saved : null;
+    state.viz.result = result;
     state.viz.loading = false;
     state.viz.error = null;
     state.viz.partial = null;
-    state.viz.focusPath = entry.result.path;
-    renderViz();
+    state.viz.focusPath = validSaved?.focusPath && findNode(result.root, validSaved.focusPath)
+      ? validSaved.focusPath
+      : result.path;
+    state.viz.selectedPath = validSaved?.selectedPath && findNode(result.root, validSaved.selectedPath)
+      ? validSaved.selectedPath
+      : null;
+    hoverPath = null;
+    renderViz({ restoreSnapshot: true });
   };
 
   if (!force) {
@@ -220,12 +327,14 @@ export async function loadViz(force = false, rootPath = null) {
     if (token !== state.viz.requestToken) return;
     if (hit && hit.result && typeof hit.result === 'object') {
       cacheResult(key, hit.result, Number(hit.savedAt) || Date.now());
+      vizSnapshots.delete(key);
       showCached({ result: hit.result });
       if (Number(hit.accessedMsAgo) > VIZ_STALE_MS) refreshViz();
       return;
     }
   }
 
+  vizSnapshots.delete(key);
   state.viz.result = null;
   state.viz.loading = true;
   state.viz.error = null;
@@ -267,18 +376,20 @@ function nodeKey(node) {
 }
 
 function mergeNode(target, fresh) {
-  target.name = fresh.name;
-  target.path = fresh.path;
-  target.kind = fresh.kind;
-  target.isDir = fresh.isDir;
-  target.ext = fresh.ext;
-  target.size = fresh.size;
-  target.fileCount = fresh.fileCount;
-  target.dirCount = fresh.dirCount;
+  let changed = false;
+  for (const field of ['name', 'path', 'kind', 'isDir', 'ext', 'size', 'fileCount', 'dirCount']) {
+    if (target[field] !== fresh[field]) {
+      target[field] = fresh[field];
+      changed = true;
+    }
+  }
   const next = fresh.children || [];
   if (!next.length) {
-    if (target.children && target.children.length) target.children = [];
-    return;
+    if (target.children && target.children.length) {
+      target.children = [];
+      changed = true;
+    }
+    return changed;
   }
   const pool = new Map();
   for (const child of next) {
@@ -287,27 +398,45 @@ function mergeNode(target, fresh) {
     if (queue) queue.push(child);
     else pool.set(key, [child]);
   }
+  const previous = target.children || [];
   const merged = [];
-  for (const child of target.children || []) {
+  for (const child of previous) {
     const queue = pool.get(nodeKey(child));
-    if (!queue || !queue.length) continue;
-    mergeNode(child, queue.shift());
+    if (!queue || !queue.length) {
+      changed = true;
+      continue;
+    }
+    if (mergeNode(child, queue.shift())) changed = true;
     merged.push(child);
   }
-  for (const queue of pool.values()) merged.push(...queue);
+  for (const queue of pool.values()) {
+    if (queue.length) {
+      merged.push(...queue);
+      changed = true;
+    }
+  }
+  if (merged.length !== previous.length || merged.some((child, index) => child !== previous[index])) {
+    changed = true;
+  }
   target.children = merged;
+  return changed;
 }
 
 function mergeVizResult(target, fresh) {
-  mergeNode(target.root, fresh.root);
-  target.totalSize = fresh.totalSize;
-  target.fileCount = fresh.fileCount;
-  target.dirCount = fresh.dirCount;
-  target.errors = fresh.errors;
+  let changed = mergeNode(target.root, fresh.root);
+  const fields = ['totalSize', 'fileCount', 'dirCount', 'errors', 'topFiles', 'extStats', 'includeHidden'];
+  for (const field of fields) {
+    const next = fresh[field];
+    const same = Array.isArray(next) || (next && typeof next === 'object')
+      ? JSON.stringify(target[field]) === JSON.stringify(next)
+      : target[field] === next;
+    if (!same) {
+      target[field] = next;
+      changed = true;
+    }
+  }
   target.elapsedMs = fresh.elapsedMs;
-  target.topFiles = fresh.topFiles;
-  target.extStats = fresh.extStats;
-  target.includeHidden = fresh.includeHidden;
+  return changed;
 }
 
 export async function refreshViz() {
@@ -326,18 +455,22 @@ export async function refreshViz() {
   try {
     const fresh = await api.vizScan(path, tab.showHidden, state.nestedShare);
     if (token !== state.viz.requestToken || state.viz.result !== result) return;
-    mergeVizResult(result, fresh);
-    if (!findNode(result.root, state.viz.focusPath)) state.viz.focusPath = result.path;
-    if (state.viz.selectedPath && !findNode(result.root, state.viz.selectedPath)) {
-      state.viz.selectedPath = null;
-    }
+    const changed = mergeVizResult(result, fresh);
     state.viz.error = null;
     state.viz.key = key;
     state.viz.tabKey = vizKey(tab.path, tab.showHidden);
     cacheResult(key, result);
-    persistViz(key, result);
-    refreshInsights();
-    schedulePaint();
+    if (changed) {
+      vizSnapshots.delete(key);
+      renderedVizKey = null;
+      if (!findNode(result.root, state.viz.focusPath)) state.viz.focusPath = result.path;
+      if (state.viz.selectedPath && !findNode(result.root, state.viz.selectedPath)) {
+        state.viz.selectedPath = null;
+      }
+      persistViz(key, result);
+      refreshInsights();
+      schedulePaint();
+    }
   } catch (error) {
     // Cancellation means a newer scan took over; otherwise keep the stale tree on screen.
   } finally {
@@ -728,21 +861,62 @@ function shellHtml(path) {
     </div>`;
 }
 
-export function renderViz() {
+function updateVizOverlay(wrap, canvas) {
+  for (const child of [...wrap.children]) {
+    if (child.classList.contains('viz-empty') || child.classList.contains('viz-error')) child.remove();
+  }
+  const overlay = overlayHtml();
+  if (overlay) canvas.insertAdjacentHTML('afterend', overlay);
+}
+
+export function renderViz({ restoreSnapshot = false } = {}) {
   const pane = document.getElementById('viz-pane');
   if (!pane) return;
   const tab = activeTab();
   const path = state.viz.result?.path || state.viz.scanPath || tab?.path || '';
-  pane.innerHTML = headerHtml(path) + shellHtml(path);
+  const header = pane.querySelector('.viz-header');
+  const body = pane.querySelector('.viz-body');
+  const existingCanvas = pane.querySelector('.viz-canvas');
+  if (header && body && existingCanvas) {
+    header.outerHTML = headerHtml(path);
+    const stage = body.querySelector('.viz-stage');
+    const progress = stage?.querySelector('#viz-progress');
+    if (stage) {
+      if (state.viz.loading) {
+        if (progress) progress.outerHTML = progressHtml(state.viz.partial);
+        else stage.insertAdjacentHTML('afterbegin', progressHtml(state.viz.partial));
+      } else if (progress) {
+        progress.remove();
+      }
+    }
+    const wrap = existingCanvas.parentElement;
+    if (wrap) updateVizOverlay(wrap, existingCanvas);
+    const aside = body.querySelector('.viz-insights');
+    if (aside) aside.innerHTML = insightsHtml();
+  } else {
+    pane.innerHTML = headerHtml(path) + shellHtml(path);
+  }
 
-  if (observer) observer.disconnect();
   const wrap = pane.querySelector('.viz-canvas-wrap');
-  if (wrap && 'ResizeObserver' in window) {
-    observer = new ResizeObserver(() => schedulePaint());
+  if (wrap && 'ResizeObserver' in window && observerWrap !== wrap) {
+    if (observer) observer.disconnect();
+    observer = new ResizeObserver(onVizResize);
     observer.observe(wrap);
+    observerWrap = wrap;
   }
   const canvas = pane.querySelector('.viz-canvas');
-  canvas?.addEventListener('pointerleave', onPointerLeave);
+  if (canvas && canvas.dataset.vizBound !== '1') {
+    canvas.dataset.vizBound = '1';
+    canvas.addEventListener('pointerleave', onPointerLeave);
+  }
+  const snapshot = restoreSnapshot ? restorableSnapshot() : null;
+  if (snapshot && applySnapshot(snapshot)) {
+    renderedVizKey = state.viz.key;
+    paintDirty = false;
+    updateProgressDom();
+    return;
+  }
+  renderedVizKey = null;
   schedulePaint();
   updateProgressDom();
 }
@@ -1080,9 +1254,14 @@ function paint() {
   }
 
   updateLegend(children);
+  paintDirty = false;
+  renderedVizKey = !state.viz.loading && !state.viz.error && state.viz.result && state.viz.key
+    ? state.viz.key
+    : null;
 }
 
 function schedulePaint() {
+  paintDirty = true;
   if (paintFrame) return;
   paintFrame = requestAnimationFrame(() => {
     paintFrame = 0;

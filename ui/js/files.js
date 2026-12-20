@@ -45,6 +45,8 @@ import {
   clamp,
   debounce,
   sumSizes,
+  normalizePathKey,
+  listingChanged,
 } from './util.js';
 
 const LARGE_FILE = 64 * 1024 * 1024;
@@ -147,8 +149,41 @@ let discObserver = null;
 let waveObserver = null;
 let waveResizeBound = false;
 
+const LISTING_CACHE_TTL = 15 * 60 * 1000;
+const MAX_LISTING_CACHE = 32;
+const listingCache = new Map();
+const nodeSignatures = new WeakMap();
+let activeListingKey = null;
+let renderedKey = null;
+let renderedFolder = null;
+
 const scrollEl = () => document.getElementById('files-scroll');
 const paneStateEl = () => document.getElementById('pane-state');
+
+function folderKey(path, showHidden) {
+  return `${normalizePathKey(path)}|${showHidden ? 1 : 0}`;
+}
+
+function readListingCache(key) {
+  const entry = listingCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.savedAt > LISTING_CACHE_TTL) {
+    listingCache.delete(key);
+    return null;
+  }
+  listingCache.delete(key);
+  listingCache.set(key, entry);
+  return entry.listing;
+}
+
+function cacheListing(key, listing) {
+  listingCache.delete(key);
+  listingCache.set(key, { listing, savedAt: Date.now() });
+  while (listingCache.size > MAX_LISTING_CACHE) {
+    const oldest = listingCache.keys().next().value;
+    listingCache.delete(oldest);
+  }
+}
 
 export function isGifEntry(entry) {
   return Boolean(entry && !entry.isDir && entry.kind === 'image' && (entry.ext || '').toLowerCase() === 'gif');
@@ -947,7 +982,131 @@ function emptyState(tab) {
   });
 }
 
-export function renderFiles() {
+function nodeSignature(entry, tab) {
+  return JSON.stringify([
+    entry,
+    matchMap.get(entry.path) || null,
+    tab.view,
+    state.listing?.git?.base || null,
+  ]);
+}
+
+function rememberSignatures(items, tab, limit) {
+  const scroll = scrollEl();
+  if (!scroll) return;
+  const nodes = scroll.querySelectorAll('.files-grid > [data-path], .files-list > [data-path]');
+  const count = Math.min(nodes.length, limit);
+  for (let index = 0; index < count; index += 1) {
+    const entry = items[index];
+    const node = nodes[index];
+    if (entry && node && node.dataset.path === entry.path) {
+      nodeSignatures.set(node, nodeSignature(entry, tab));
+    }
+  }
+}
+
+function setupViewObservers() {
+  observeThumbs();
+  observeCounts();
+  observeFolderMedia();
+  observeArchives();
+  observeCodeTiles();
+  observeDisc();
+  observeFontTiles();
+  observeSoundfontTiles();
+  observePageTiles();
+  observeSizes();
+  observeDetails();
+  observeRowWaves();
+  renderGitChip();
+  scheduleIncludeArcs();
+  paintSelection();
+  updateStatus();
+  app.onSelectionChange?.();
+}
+
+function directChild(parent, className) {
+  for (const child of parent.children) {
+    if (child.classList.contains(className)) return child;
+  }
+  return null;
+}
+
+function patchFilesView(tab) {
+  if (state.searchResults !== null) return false;
+  const scroll = scrollEl();
+  if (!scroll) return false;
+  const listMode = tab.view === 'list';
+  const wrapper = scroll.querySelector(listMode ? '.files-list' : '.files-grid');
+  if (!wrapper) return false;
+  const items = state.visibleEntries;
+  if (!items.length) return false;
+  const limit = Math.min(items.length, state.renderLimit);
+  const desired = items.slice(0, limit);
+  const existing = new Map();
+  for (const child of wrapper.children) {
+    if (child.dataset?.path) existing.set(child.dataset.path, child);
+  }
+  const anchor = directChild(scroll, 'include-arcs');
+  const buildHtml = listMode ? rowHtml : cardHtml;
+  for (let index = 0; index < desired.length; index += 1) {
+    const entry = desired[index];
+    const signature = nodeSignature(entry, tab);
+    let node = existing.get(entry.path);
+    if (node) existing.delete(entry.path);
+    if (!node || nodeSignatures.get(node) !== signature) {
+      if (node) node.remove();
+      const holder = document.createElement('div');
+      holder.innerHTML = buildHtml(entry, index).trim();
+      node = holder.firstElementChild;
+      if (!node) return false;
+      nodeSignatures.set(node, signature);
+    } else {
+      node.dataset.index = String(index);
+    }
+    const current = wrapper.children[index];
+    if (current !== node) wrapper.insertBefore(node, current || null);
+  }
+  for (const node of existing.values()) node.remove();
+
+  const head = document.getElementById('files-head');
+  if (head) {
+    head.hidden = !listMode;
+    if (listMode) head.innerHTML = headHtml(tab);
+  }
+
+  const remaining = items.length - limit;
+  let more = directChild(scroll, 'load-more-row');
+  if (remaining > 0) {
+    if (!more) {
+      more = document.createElement('div');
+      more.className = 'load-more-row';
+    }
+    more.innerHTML = `<button class="mini-btn" type="button" data-action="load-more">Show ${humanCount(Math.min(PAGE_SIZE, remaining))} more</button>`;
+    if (more.parentNode !== scroll) {
+      if (anchor && anchor.parentNode === scroll) scroll.insertBefore(more, anchor);
+      else scroll.append(more);
+    }
+  } else if (more) {
+    more.remove();
+  }
+  if (anchor && anchor.parentNode === scroll && scroll.lastElementChild !== anchor) {
+    scroll.append(anchor);
+  }
+  document.getElementById('search-input')?.setAttribute('aria-invalid', state.searchError ? 'true' : 'false');
+
+  if (state.loading || state.error) {
+    // Loading and error overlays are managed by refreshFiles.
+  } else if (!items.length) {
+    emptyState(tab);
+  } else {
+    hidePaneState();
+  }
+  setupViewObservers();
+  return true;
+}
+
+export function renderFiles({ patch = false } = {}) {
   stopDrift();
   stopPanning();
   cancelMarquee();
@@ -962,11 +1121,13 @@ export function renderFiles() {
 
   stopCardVideo(hoverVideoThumb);
   scroll.style.setProperty('--card-size', `${state.thumbSize}px`);
-  const head = document.getElementById('files-head');
   const isSearch = state.searchResults !== null;
   const items = state.visibleEntries;
   const listMode = tab.view === 'list' && !isSearch;
 
+  if (patch && patchFilesView(tab)) return;
+
+  const head = document.getElementById('files-head');
   if (head) {
     head.hidden = !listMode;
     if (listMode) head.innerHTML = headHtml(tab);
@@ -992,6 +1153,7 @@ export function renderFiles() {
 
   scroll.innerHTML = html;
   document.getElementById('search-input')?.setAttribute('aria-invalid', state.searchError ? 'true' : 'false');
+  if (!isSearch) rememberSignatures(items, tab, limit);
 
   if (state.loading || state.error) {
     // Loading and error overlays are managed by refreshFiles.
@@ -1001,23 +1163,7 @@ export function renderFiles() {
     hidePaneState();
   }
 
-  observeThumbs();
-  observeCounts();
-  observeFolderMedia();
-  observeArchives();
-  observeCodeTiles();
-  observeDisc();
-  observeFontTiles();
-  observeSoundfontTiles();
-  observePageTiles();
-  observeSizes();
-  observeDetails();
-  observeRowWaves();
-  renderGitChip();
-  scheduleIncludeArcs();
-  paintSelection();
-  updateStatus();
-  app.onSelectionChange?.();
+  setupViewObservers();
 }
 
 function paintRowWave(canvas) {
@@ -1354,7 +1500,7 @@ function pumpCounts() {
           const oldest = countCache.keys().next().value;
           if (oldest !== undefined) countCache.delete(oldest);
         }
-        if (job.el.isConnected) applyCounts(job.el, counts);
+        applyCounts(job.el, counts);
       })
       .catch(() => {
         countCache.set(job.key, null);
@@ -1521,15 +1667,13 @@ function applyDisc(el, summary) {
 function pumpDisc() {
   while (discActive < MAX_DISC_REQUESTS && discQueue.length) {
     const job = discQueue.shift();
-    if (!job.el.isConnected) continue;
     discActive += 1;
     discSummaryFor(job.entry)
       .then((summary) => {
-        if (!job.el.isConnected) return;
         applyDisc(job.el, summary);
         if (summary && job.entry.path.toLowerCase().endsWith('.iso')) {
           isoInfoFor(job.entry.path, job.entry.modified).then((info) => {
-            if (job.el.isConnected) applyDiscIcon(job.el, info);
+            applyDiscIcon(job.el, info);
           });
         }
       })
@@ -1624,7 +1768,7 @@ function pumpArchives() {
     archiveActive += 1;
     archiveSummaryFor(job.entry)
       .then((summary) => {
-        if (job.el.isConnected) applyArchive(job.el, summary);
+        applyArchive(job.el, summary);
       })
       .finally(() => {
         archiveActive -= 1;
@@ -1724,7 +1868,7 @@ function pumpCodeTiles() {
             if (oldest !== undefined) codeResults.delete(oldest);
           }
         }
-        if (!job.silent && job.el.isConnected) applyCode(job.el, summary);
+        if (!job.silent) applyCode(job.el, summary);
         scheduleIncludeArcs();
       })
       .finally(() => {
@@ -1960,7 +2104,7 @@ function pumpSizes() {
           const oldest = sizeCache.keys().next().value;
           if (oldest !== undefined) sizeCache.delete(oldest);
         }
-        if (job.el.isConnected) applySize(job.el, info);
+        applySize(job.el, info);
       })
       .catch(() => {
         sizeCache.set(job.key, null);
@@ -2076,19 +2220,20 @@ export function folderMosaicFor(entry, limit = MOSAIC_GRID_TILES) {
 
 function applyMosaic(el, data) {
   const holder = el.querySelector('.folder-mosaic');
-  if (!holder || !el.isConnected) return;
+  if (!holder || !el.isConnected) return false;
   holder.hidden = false;
   const width = holder.clientWidth;
   const height = holder.clientHeight;
   if (!width || !height) {
     holder.hidden = true;
-    return;
+    return false;
   }
   const tiles = packMosaic(data.items, width, height, { maxTiles: MOSAIC_GRID_TILES, gap: 2 });
-  if (!tiles.length) return;
+  if (!tiles.length) return true;
   holder.innerHTML = mosaicHtml(tiles, width, height);
   el.classList.add('has-mosaic');
   el.title = `${humanCount(data.media)} of ${humanCount(data.files)} files are images or videos`;
+  return true;
 }
 
 function loadMosaic(el) {
@@ -2097,7 +2242,8 @@ function loadMosaic(el) {
   const path = el.dataset.mediaPath;
   if (!path) return;
   mosaicInfo({ path, modified: Number(el.dataset.mediaMtime) || 0 }, MOSAIC_GRID_TILES).then((data) => {
-    if (data) applyMosaic(el, data);
+    if (!data) return;
+    if (!applyMosaic(el, data)) delete el.dataset.mosaicLoaded;
   });
 }
 
@@ -2679,6 +2825,118 @@ function onPanMouseMove(event) {
       : (offset < 0 ? -1 : 1) * Math.min(PAN_MAX_SPEED, (magnitude - PAN_DEAD_ZONE) * PAN_GAIN);
 }
 
+export function stashActiveView(tab, { discard = false } = {}) {
+  if (!tab || tab.kind !== 'folder') return;
+  const scroll = scrollEl();
+  if (!scroll) return;
+  stopDrift();
+  stopPanning();
+  cancelMarquee();
+  hideArcTip();
+  stopCardVideo(hoverVideoThumb);
+  const key = folderKey(tab.path, tab.showHidden);
+  const canCache =
+    !discard &&
+    activeListingKey === key &&
+    renderedKey === key &&
+    renderedFolder === normalizePathKey(tab.path) &&
+    Boolean(state.listing) &&
+    !state.loading &&
+    !state.error &&
+    state.searchResults === null &&
+    !(tab.query || '').trim();
+  const top = scroll.scrollTop || 0;
+  const nodes = canCache ? [...scroll.childNodes] : [];
+  tab.scrollTop = top;
+  scroll.replaceChildren();
+  if (canCache) {
+    tab.viewCache = {
+      key,
+      view: tab.view,
+      sort: { ...tab.sort },
+      filter: tab.filter,
+      showHidden: Boolean(tab.showHidden),
+      listing: state.listing,
+      selection: new Set(state.selection),
+      anchorIndex: state.anchorIndex,
+      focusIndex: state.focusIndex,
+      renderLimit: state.renderLimit,
+      scrollTop: top,
+      nodes,
+    };
+  } else {
+    tab.viewCache = null;
+  }
+  hidePaneState();
+  state.loadToken += 1;
+  state.loading = false;
+  state.error = null;
+  state.listing = null;
+  state.visibleEntries = [];
+  state.selection = new Set();
+  state.anchorIndex = null;
+  state.focusIndex = 0;
+  activeListingKey = null;
+  renderedKey = null;
+  renderedFolder = null;
+}
+
+export function restoreView(tab) {
+  const cache = tab?.viewCache;
+  if (!tab || !cache) return false;
+  const key = folderKey(tab.path, tab.showHidden);
+  if (
+    cache.key !== key ||
+    cache.view !== tab.view ||
+    cache.filter !== tab.filter ||
+    cache.sort?.key !== tab.sort?.key ||
+    cache.sort?.dir !== tab.sort?.dir ||
+    (tab.query || '').trim() ||
+    state.searchResults !== null
+  ) {
+    tab.viewCache = null;
+    return false;
+  }
+  const scroll = scrollEl();
+  if (!scroll) return false;
+  stopDrift();
+  stopPanning();
+  cancelMarquee();
+  hideArcTip();
+  stopCardVideo(hoverVideoThumb);
+  scroll.replaceChildren(...(cache.nodes || []));
+  scroll.style.setProperty('--card-size', `${state.thumbSize}px`);
+  state.searchError = null;
+  state.searching = false;
+  state.filtering = false;
+  state.loading = false;
+  state.error = null;
+  honorLegacy(cache.listing.entries || []);
+  state.listing = cache.listing;
+  activeListingKey = key;
+  renderedKey = key;
+  renderedFolder = normalizePathKey(cache.listing.path);
+  state.selection = new Set(cache.selection || []);
+  state.anchorIndex = cache.anchorIndex ?? null;
+  state.focusIndex = cache.focusIndex || 0;
+  state.renderLimit = cache.renderLimit || PAGE_SIZE;
+  recomputeVisible();
+  const head = document.getElementById('files-head');
+  const listMode = tab.view === 'list';
+  if (head) {
+    head.hidden = !listMode;
+    if (listMode) head.innerHTML = headHtml(tab);
+  }
+  if (!state.visibleEntries.length) emptyState(tab);
+  else hidePaneState();
+  setupViewObservers();
+  const top = cache.scrollTop || tab.scrollTop || 0;
+  tab.scrollTop = top;
+  scroll.scrollTop = top;
+  tab.viewCache = null;
+  return true;
+}
+
 export function initFiles() {
   const scroll = scrollEl();
   const head = document.getElementById('files-head');
@@ -2735,9 +2993,83 @@ export async function refreshFiles({ silent = false } = {}) {
   const tab = activeTab();
   if (!tab) return false;
   if (tab.kind !== 'folder') return true;
+  const requestPath = tab.path;
+  const requestHidden = Boolean(tab.showHidden);
+  const requestKey = folderKey(requestPath, requestHidden);
   const token = ++state.loadToken;
+  const keepSelection = Boolean(silent);
+  let renderedFromCache = false;
+  let notified = false;
 
-  if (!silent) {
+  const liveForRequest = () =>
+    renderedKey === requestKey &&
+    renderedFolder === normalizePathKey(requestPath) &&
+    Boolean(state.listing) &&
+    !state.loading &&
+    !state.error;
+
+  if (!liveForRequest() && state.searchResults === null) {
+    const snapshot = readListingCache(requestKey);
+    if (snapshot) {
+      const targetFolder = normalizePathKey(snapshot.path);
+      const targetKey = folderKey(snapshot.path, requestHidden);
+      const sameFolderDom =
+        renderedFolder === targetFolder &&
+        Boolean(state.listing) &&
+        normalizePathKey(state.listing.path) === targetFolder &&
+        !state.loading &&
+        !state.error;
+      const focusPath = keepSelection ? state.visibleEntries[state.focusIndex]?.path || null : null;
+      const anchorPath =
+        keepSelection && state.anchorIndex != null ? state.visibleEntries[state.anchorIndex]?.path || null : null;
+      state.loading = false;
+      state.error = null;
+      honorLegacy(snapshot.entries || []);
+      state.listing = snapshot;
+      activeListingKey = targetKey;
+      if (!keepSelection) {
+        state.selection = new Set();
+        state.anchorIndex = null;
+        state.focusIndex = 0;
+      } else {
+        const present = new Set((snapshot.entries || []).map((entry) => entry.path));
+        for (const path of [...state.selection]) {
+          if (!present.has(path)) state.selection.delete(path);
+        }
+      }
+      if (!silent) state.renderLimit = PAGE_SIZE;
+      let filtering = recomputeVisible();
+      while (filtering) {
+        renderFiles();
+        await filtering;
+        if (token !== state.loadToken) return false;
+        filtering = recomputeVisible();
+      }
+      if (keepSelection) {
+        if (focusPath) {
+          const index = state.visibleEntries.findIndex((entry) => entry.path === focusPath);
+          if (index >= 0) state.focusIndex = index;
+        }
+        if (anchorPath) {
+          const index = state.visibleEntries.findIndex((entry) => entry.path === anchorPath);
+          if (index >= 0) state.anchorIndex = index;
+        }
+      }
+      renderFiles({ patch: sameFolderDom });
+      renderedKey = targetKey;
+      renderedFolder = targetFolder;
+      if (!sameFolderDom && !silent) {
+        const scroll = scrollEl();
+        if (scroll) scroll.scrollTop = 0;
+      }
+      renderFilters();
+      app.onFilesLoaded?.();
+      notified = true;
+      renderedFromCache = true;
+    }
+  }
+
+  if (!silent && !renderedFromCache && !liveForRequest()) {
     state.loading = true;
     state.error = null;
     renderPaneState({ loading: true });
@@ -2745,29 +3077,110 @@ export async function refreshFiles({ silent = false } = {}) {
   }
 
   try {
-    const listing = await api.listDir(tab.path, tab.showHidden);
+    const listing = await api.listDir(requestPath, requestHidden);
+    const resolvedKey = folderKey(listing.path, requestHidden);
+    cacheListing(requestKey, listing);
+    if (resolvedKey !== requestKey) cacheListing(resolvedKey, listing);
     if (token !== state.loadToken) return false;
+
+    const resolvedFolder = normalizePathKey(listing.path);
+    const prevListing =
+      state.listing &&
+      renderedFolder === resolvedFolder &&
+      normalizePathKey(state.listing.path) === resolvedFolder &&
+      !state.loading &&
+      !state.error
+        ? state.listing
+        : null;
+    const changed = !prevListing || listingChanged(prevListing, listing);
+    const focusPath = keepSelection ? state.visibleEntries[state.focusIndex]?.path || null : null;
+    const anchorPath =
+      keepSelection && state.anchorIndex != null ? state.visibleEntries[state.anchorIndex]?.path || null : null;
 
     state.loading = false;
     state.error = null;
-    honorLegacy(listing.entries);
-    state.listing = listing;
-    state.selection = new Set();
-    state.anchorIndex = null;
-    state.focusIndex = 0;
-    if (!silent) state.renderLimit = PAGE_SIZE;
+    honorLegacy(listing.entries || []);
 
-    let filtering = recomputeVisible();
-    while (filtering) {
+    if (!prevListing) {
+      state.listing = listing;
+      activeListingKey = resolvedKey;
+      if (!keepSelection) {
+        state.selection = new Set();
+        state.anchorIndex = null;
+        state.focusIndex = 0;
+      }
+      if (!silent) state.renderLimit = PAGE_SIZE;
+      let filtering = recomputeVisible();
+      while (filtering) {
+        renderFiles();
+        await filtering;
+        if (token !== state.loadToken) return false;
+        filtering = recomputeVisible();
+      }
+      hidePaneState();
       renderFiles();
-      await filtering;
-      if (token !== state.loadToken) return false;
-      filtering = recomputeVisible();
+      renderedKey = resolvedKey;
+      renderedFolder = resolvedFolder;
+      renderFilters();
+      app.onFilesLoaded?.();
+      notified = true;
+    } else if (changed) {
+      state.listing = listing;
+      activeListingKey = resolvedKey;
+      if (!keepSelection) {
+        state.selection = new Set();
+        state.anchorIndex = null;
+        state.focusIndex = 0;
+      } else {
+        const present = new Set((listing.entries || []).map((entry) => entry.path));
+        for (const path of [...state.selection]) {
+          if (!present.has(path)) state.selection.delete(path);
+        }
+      }
+      if (!silent) state.renderLimit = PAGE_SIZE;
+      let filtering = recomputeVisible();
+      while (filtering) {
+        renderFiles();
+        await filtering;
+        if (token !== state.loadToken) return false;
+        filtering = recomputeVisible();
+      }
+      if (keepSelection) {
+        if (focusPath) {
+          const index = state.visibleEntries.findIndex((entry) => entry.path === focusPath);
+          if (index >= 0) state.focusIndex = index;
+        }
+        if (anchorPath) {
+          const index = state.visibleEntries.findIndex((entry) => entry.path === anchorPath);
+          if (index >= 0) state.anchorIndex = index;
+        }
+      }
+      renderFiles({ patch: true });
+      renderedKey = resolvedKey;
+      renderedFolder = resolvedFolder;
+      renderFilters();
+      app.onFilesLoaded?.();
+      notified = true;
+    } else {
+      state.listing = listing;
+      activeListingKey = resolvedKey;
+      renderedKey = resolvedKey;
+      renderedFolder = resolvedFolder;
+      if (!keepSelection) {
+        state.selection = new Set();
+        state.anchorIndex = null;
+        state.focusIndex = 0;
+        updateSelectionUI();
+      }
+      if (!silent && state.renderLimit !== PAGE_SIZE) {
+        state.renderLimit = PAGE_SIZE;
+        renderFiles({ patch: true });
+      }
+      if (!notified) {
+        app.onFilesLoaded?.();
+        notified = true;
+      }
     }
-    hidePaneState();
-    renderFiles();
-    renderFilters();
-    app.onFilesLoaded?.();
     api.watchDirectory(listing.path).catch(() => {});
     return true;
   } catch (error) {
@@ -2777,6 +3190,11 @@ export async function refreshFiles({ silent = false } = {}) {
     state.listing = null;
     state.visibleEntries = [];
     state.selection = new Set();
+    state.anchorIndex = null;
+    state.focusIndex = 0;
+    activeListingKey = null;
+    renderedKey = null;
+    renderedFolder = null;
     renderGitChip();
     const scroll = scrollEl();
     if (scroll) scroll.innerHTML = '';

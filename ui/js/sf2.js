@@ -432,10 +432,9 @@ export function soundfontMeta(path, mtime = 0, size = 0) {
 function pump() {
   while (active < MAX_ACTIVE && queue.length) {
     const job = queue.shift();
-    if (!job.el.isConnected) continue;
     active += 1;
     metaFor(job.path, job.mtime, job.size)
-      .then((meta) => { if (job.el.isConnected) applySoundfont(job.el, meta); })
+      .then((meta) => { applySoundfont(job.el, meta); })
       .finally(() => { active -= 1; pump(); });
   }
 }

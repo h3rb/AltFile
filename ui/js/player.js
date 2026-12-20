@@ -1,7 +1,7 @@
 import { api, mediaUrl } from './api.js';
 import { state, app, scheduleSave, mediaKindOf } from './state.js';
 import { icon } from './icons.js';
-import { esc, basename, dirname, clamp, fmtDuration, themeColor, uid } from './util.js';
+import { esc, basename, dirname, clamp, fmtDuration, themeChannels, themeColor, uid } from './util.js';
 import { toast, showMenu, confirmDialog } from './dialogs.js';
 import { isMidiPath, renderMidi } from './midi.js';
 import { isTrackerPath, loadTracker } from './tracker.js';
@@ -24,9 +24,25 @@ let pendingSeek = null;
 let audioCtx = null;
 let analyser = null;
 let freqData = null;
+let bassAnalyser = null;
+let bassData = null;
+let midAnalyser = null;
+let midData = null;
+let trebleAnalyser = null;
+let trebleData = null;
 let beatLevel = 0;
 let beatAvg = 0;
+let beatSmooth = 0;
+let prevBeatSmooth = 0;
 let lastBeatAt = 0;
+let lastTickAt = 0;
+let midLevel = 0;
+let midPhase = 0;
+let trebleLevel = 0;
+let trebleAvg = 0;
+let lastTrebleAt = 0;
+let sparkAngle = 0;
+const audioVarCache = new Map();
 let pulseFrame = 0;
 let timeData = null;
 let scopeCanvas = null;
@@ -84,9 +100,71 @@ function ensureAnalyser() {
     timeData = new Uint8Array(analyser.fftSize);
     source.connect(analyser);
     analyser.connect(audioCtx.destination);
+
+    const bassFilter = audioCtx.createBiquadFilter();
+    bassFilter.type = 'lowpass';
+    bassFilter.frequency.value = 170;
+    bassFilter.Q.value = 0.7;
+    bassAnalyser = audioCtx.createAnalyser();
+    bassAnalyser.fftSize = 2048;
+    bassData = new Uint8Array(bassAnalyser.fftSize);
+    const sink = audioCtx.createGain();
+    sink.gain.value = 0;
+    source.connect(bassFilter);
+    bassFilter.connect(bassAnalyser);
+    bassAnalyser.connect(sink);
+
+    const midHighA = audioCtx.createBiquadFilter();
+    midHighA.type = 'highpass';
+    midHighA.frequency.value = 240;
+    midHighA.Q.value = 0.7;
+    const midHighB = audioCtx.createBiquadFilter();
+    midHighB.type = 'highpass';
+    midHighB.frequency.value = 240;
+    midHighB.Q.value = 0.7;
+    const midLowA = audioCtx.createBiquadFilter();
+    midLowA.type = 'lowpass';
+    midLowA.frequency.value = 2200;
+    midLowA.Q.value = 0.7;
+    const midLowB = audioCtx.createBiquadFilter();
+    midLowB.type = 'lowpass';
+    midLowB.frequency.value = 2200;
+    midLowB.Q.value = 0.7;
+    midAnalyser = audioCtx.createAnalyser();
+    midAnalyser.fftSize = 1024;
+    midData = new Uint8Array(midAnalyser.fftSize);
+    source.connect(midHighA);
+    midHighA.connect(midHighB);
+    midHighB.connect(midLowA);
+    midLowA.connect(midLowB);
+    midLowB.connect(midAnalyser);
+    midAnalyser.connect(sink);
+
+    const trebleHighA = audioCtx.createBiquadFilter();
+    trebleHighA.type = 'highpass';
+    trebleHighA.frequency.value = 3000;
+    trebleHighA.Q.value = 0.7;
+    const trebleHighB = audioCtx.createBiquadFilter();
+    trebleHighB.type = 'highpass';
+    trebleHighB.frequency.value = 3000;
+    trebleHighB.Q.value = 0.7;
+    trebleAnalyser = audioCtx.createAnalyser();
+    trebleAnalyser.fftSize = 256;
+    trebleData = new Uint8Array(trebleAnalyser.fftSize);
+    source.connect(trebleHighA);
+    trebleHighA.connect(trebleHighB);
+    trebleHighB.connect(trebleAnalyser);
+    trebleAnalyser.connect(sink);
+    sink.connect(audioCtx.destination);
     return true;
   } catch {
     analyser = null;
+    bassAnalyser = null;
+    bassData = null;
+    midAnalyser = null;
+    midData = null;
+    trebleAnalyser = null;
+    trebleData = null;
     return false;
   }
 }
@@ -96,12 +174,40 @@ function setBeat(value) {
   document.documentElement.style.setProperty('--beat', value.toFixed(3));
 }
 
+function setAudioVar(name, value) {
+  if (audioVarCache.get(name) === value) return;
+  audioVarCache.set(name, value);
+  document.documentElement.style.setProperty(name, value);
+}
+
+function clearAudioVar(name) {
+  audioVarCache.delete(name);
+  document.documentElement.style.removeProperty(name);
+}
+
+function clearAudioViz() {
+  beatLevel = 0;
+  beatAvg = 0;
+  beatSmooth = 0;
+  prevBeatSmooth = 0;
+  lastBeatAt = 0;
+  lastTickAt = 0;
+  midLevel = 0;
+  midPhase = 0;
+  trebleLevel = 0;
+  trebleAvg = 0;
+  lastTrebleAt = 0;
+  sparkAngle = 0;
+  clearAudioVar('--beat-rgb');
+  clearAudioVar('--treble');
+  clearAudioVar('--spark-angle');
+  setBeat(0);
+}
+
 function stopPulse() {
   if (pulseFrame) cancelAnimationFrame(pulseFrame);
   pulseFrame = 0;
-  beatAvg = 0;
-  lastBeatAt = 0;
-  setBeat(0);
+  clearAudioViz();
   detachScope();
 }
 
@@ -176,6 +282,15 @@ function drawScope() {
   ctx.stroke();
 }
 
+function bandRms(data) {
+  let sumSq = 0;
+  for (let i = 0; i < data.length; i += 1) {
+    const sample = (data[i] - 128) / 128;
+    sumSq += sample * sample;
+  }
+  return Math.sqrt(sumSq / data.length);
+}
+
 export function startPulse() {
   if (pulseFrame || !engine) return;
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
@@ -184,25 +299,64 @@ export function startPulse() {
   const tick = () => {
     if (!engine || engine.paused || engine.ended || engine.muted || engine.volume === 0) {
       pulseFrame = 0;
-      setBeat(0);
+      clearAudioViz();
       return;
     }
     analyser.getByteFrequencyData(freqData);
-    let sum = 0;
-    for (let i = 1; i <= 5; i += 1) sum += freqData[i];
-    const energy = sum / (5 * 255);
+    bassAnalyser.getByteTimeDomainData(bassData);
+    midAnalyser.getByteTimeDomainData(midData);
+    trebleAnalyser.getByteTimeDomainData(trebleData);
+    const energy = bandRms(bassData);
+    const midEnergy = bandRms(midData);
+    const trebleEnergy = bandRms(trebleData);
     const now = performance.now();
+    const dt = lastTickAt ? Math.min(0.08, (now - lastTickAt) / 1000) : 1 / 60;
+    lastTickAt = now;
+    beatSmooth += (energy - beatSmooth) * (1 - Math.exp(-dt / 0.03));
+    const beatRising = beatSmooth - prevBeatSmooth;
+    prevBeatSmooth = beatSmooth;
+    const baseline = beatAvg;
+    beatAvg += (beatSmooth - baseline) * (1 - Math.exp(-dt / 0.45));
+    const rise = beatSmooth - baseline;
     if (
-      now - lastBeatAt > 110 &&
-      energy > 0.14 &&
-      energy > beatAvg * 1.4 + 0.02
+      now - lastBeatAt > 105 &&
+      beatRising > 0.003 &&
+      beatSmooth > 0.06 &&
+      rise > Math.max(0.035, baseline * 0.28)
     ) {
       lastBeatAt = now;
-      beatLevel = Math.min(1, 0.5 + energy);
+      beatLevel = Math.max(beatLevel, clamp(0.55 + rise * 1.8, 0.55, 1));
     }
-    beatAvg += (energy - beatAvg) * 0.07;
+
+    const midAttack = midEnergy > midLevel ? 0.09 : 0.25;
+    midLevel += (midEnergy - midLevel) * (1 - Math.exp(-dt / midAttack));
+    const midDrive = clamp((midLevel - 0.02) * 4, 0, 1);
+    if (midDrive > 0) {
+      midPhase = (midPhase + dt * midDrive * 105) % 360;
+    } else {
+      const offset = (((midPhase + 180) % 360) + 360) % 360 - 180;
+      midPhase = (midPhase - offset * (1 - Math.exp(-dt / 0.35)) + 360) % 360;
+    }
+
+    const trebleBaseline = trebleAvg;
+    trebleAvg += (trebleEnergy - trebleBaseline) * (1 - Math.exp(-dt / 0.35));
+    const trebleRise = trebleEnergy - trebleBaseline;
+    if (
+      now - lastTrebleAt > 75 &&
+      trebleEnergy > 0.012 &&
+      trebleRise > Math.max(0.007, trebleBaseline * 0.3)
+    ) {
+      lastTrebleAt = now;
+      trebleLevel = Math.max(trebleLevel, clamp(0.55 + trebleRise * 4, 0.55, 1));
+    }
+    if (trebleLevel > 0.005) sparkAngle = (sparkAngle + dt * (120 + trebleLevel * 420)) % 360;
+
     setBeat(beatLevel);
-    beatLevel *= 0.9;
+    setAudioVar('--beat-rgb', themeChannels(state.themeHue + midPhase));
+    setAudioVar('--treble', trebleLevel.toFixed(3));
+    setAudioVar('--spark-angle', `${sparkAngle.toFixed(1)}deg`);
+    beatLevel *= Math.exp(-dt / 0.17);
+    trebleLevel *= Math.exp(-dt / 0.13);
     drawScope();
     pulseFrame = requestAnimationFrame(tick);
   };

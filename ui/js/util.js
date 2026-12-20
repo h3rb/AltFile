@@ -269,7 +269,7 @@ const ACCENT_LIGHTNESS = 0.6431373;
 
 let accentChannels = '94, 234, 212';
 
-export function applyThemeHue(hue) {
+export function themeChannels(hue) {
   const value = Number.isFinite(hue) ? hue : DEFAULT_HUE;
   // Keep the untouched default position byte-identical to the original accent.
   const degrees = Math.round(value) === Math.round(DEFAULT_HUE) ? DEFAULT_HUE : value;
@@ -284,9 +284,13 @@ export function applyThemeHue(hue) {
   else if (sector < 4) rgb = [0, x, c];
   else if (sector < 5) rgb = [x, 0, c];
   else rgb = [c, 0, x];
-  accentChannels = rgb
+  return rgb
     .map((channel) => Math.max(0, Math.min(255, Math.round((channel + m) * 255))))
     .join(', ');
+}
+
+export function applyThemeHue(hue) {
+  accentChannels = themeChannels(hue);
   document.documentElement.style.setProperty('--accent-rgb', accentChannels);
 }
 
@@ -339,4 +343,49 @@ export function sumSizes(entries) {
 
 export function isPathLike(value) {
   return /^[A-Za-z]:[\\/]/.test(value) || value.startsWith('/') || value.startsWith('~') || value.startsWith('\\\\');
+}
+
+export function normalizePathKey(path) {
+  const raw = String(path ?? '');
+  let end = raw.length;
+  while (end > 0) {
+    const code = raw.charCodeAt(end - 1);
+    if (code !== 92 && code !== 47) break;
+    end -= 1;
+  }
+  const trimmed = raw.slice(0, end);
+  if (!trimmed) return raw ? raw[0] : '';
+  return trimmed.toLowerCase();
+}
+
+export function listingEntryDiff(previousEntries = [], nextEntries = []) {
+  const previous = new Map();
+  for (const entry of previousEntries || []) {
+    if (entry && entry.path) previous.set(normalizePathKey(entry.path), entry);
+  }
+  const nextKeys = new Set();
+  const added = [];
+  const changed = [];
+  for (const entry of nextEntries || []) {
+    if (!entry || !entry.path) continue;
+    const key = normalizePathKey(entry.path);
+    nextKeys.add(key);
+    const old = previous.get(key);
+    if (!old) added.push(entry);
+    else if (JSON.stringify(old) !== JSON.stringify(entry)) changed.push({ before: old, after: entry });
+  }
+  const removed = [];
+  for (const [key, entry] of previous) {
+    if (!nextKeys.has(key)) removed.push(entry);
+  }
+  return { added, removed, changed, same: !added.length && !removed.length && !changed.length };
+}
+
+export function listingChanged(previous, next) {
+  if (!previous || !next) return previous !== next;
+  if (Boolean(previous.truncated) !== Boolean(next.truncated)) return true;
+  if (normalizePathKey(previous.path) !== normalizePathKey(next.path)) return true;
+  if (normalizePathKey(previous.parent) !== normalizePathKey(next.parent)) return true;
+  if (JSON.stringify(previous.git || null) !== JSON.stringify(next.git || null)) return true;
+  return !listingEntryDiff(previous.entries || [], next.entries || []).same;
 }

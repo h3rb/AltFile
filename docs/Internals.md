@@ -170,6 +170,14 @@ Thumbnails are converted to RGB and encoded as JPEG at quality 84, except ISO au
   [tracker-formats.js](../ui/js/tracker-formats.js) (pattern data, samples, per-channel panning), mixed in the
   player, and rendered as a pattern grid. [tracker-export.js](../ui/js/tracker-export.js) encodes single samples
   to WAV, FLAC or OGG Vorbis (the Vorbis encoder is the vendored `wasm-media-encoders` build in `ui/vendor/`).
+- **Audio-reactive grid**: while audio plays, [player.js](../ui/js/player.js) taps the engine through three
+  filtered time-domain analysers that share a zero-gain sink: a 170 Hz low-pass for bass, cascaded 240–2200 Hz
+  band passes for mids and a 3000 Hz high-pass for treble. Bass RMS is smoothed against an adaptive baseline
+  with a rising-edge gate and drives `--beat`; mid energy advances a hue phase that feeds `--beat-rgb` (the
+  theme hue plus that phase, easing back when mids stop); treble transients drive `--treble` and
+  `--spark-angle`. [app.css](../ui/app.css) uses them for the grid thumbnail pulse, sliding pulse color and
+  conic-gradient rim sparkle; all variables clear when playback stops, pauses or mutes, and reduced motion hides
+  the effects.
 - **Models** stream packed triangle corners from `mesh_geometry` into the WebGL viewer in
   [model.js](../ui/js/model.js), which rotates slowly unless **Rotate 3D models** is off.
 - **HTML/Markdown** cards are not part of the preview pane: [pages.js](../ui/js/pages.js) mounts a sandboxed
@@ -237,8 +245,10 @@ of their parent, up to a depth and node budget. Settings offers the threshold as
 
 [vizcache.rs](../src-tauri/src/vizcache.rs) persists completed scans to `<data>/viz-cache` as gzipped JSON
 (256 MB / 48-entry budget). [viz.js](../ui/js/viz.js) keeps an in-memory LRU, draws nested levels with decreasing
-opacity, watches the visualized folder for changes, merges refreshed scans in place, and treats a cache entry not
-opened for 15 minutes as stale: it renders immediately and re-scans in the background.
+opacity, watches the visualized folder for changes, merges refreshed scans in place, and keeps up to six canvas
+snapshots (`captureSnapshot`/`applySnapshot`) so switching back to a visualization tab restores its drawn view
+without a scan or repaint. It treats a cache entry not opened for 15 minutes as stale: it renders immediately
+and re-scans in the background.
 
 ## Sidebar discovery
 
@@ -274,6 +284,14 @@ through `op:progress`. Rename, new folder, properties, reveal and open stay sync
 Tabs carry a `kind` of `folder`, `queue` or `playlists`. Non-folder tabs have an empty path and history,
 skip directory listing and status calculations in [files.js](../ui/js/files.js), and are dispatched by
 `applyView` in [main.js](../ui/js/main.js) to their own pane; the session stores the kind so the tab restores.
+
+Switching away from a folder tab stashes its rendered DOM (`stashActiveView` in [files.js](../ui/js/files.js))
+and switching back restores it (`restoreView`) without the paint-brush loader; navigating within the tab
+discards the stash. A 15-minute, 32-entry listing cache lets the return refresh run silently: the fresh listing
+is diffed against the cached one with `listingEntryDiff`/`listingChanged` in [util.js](../ui/js/util.js), and
+`patchFilesView` updates only added, removed or changed entries. Lazy card jobs (details, fonts, pages, SoundFont
+previews) apply their results even when the card node is detached so stashed views finish enriching. Tests for
+the diff helpers live in `scripts/test-listingdiff.mjs`.
 
 ## Windows-specific systems
 
@@ -319,12 +337,12 @@ Data locations are documented in the README under **Transparent Footprint**.
 
 | Module | Responsibility |
 | --- | --- |
-| [main.js](../ui/js/main.js) | Bootstrap, tab/navigation model (including pointer-drag tab reordering), command dispatch, keyboard routing, overlays |
+| [main.js](../ui/js/main.js) | Bootstrap, tab/navigation model (including pointer-drag tab reordering and per-tab view stashing), command dispatch, keyboard routing, overlays |
 | [state.js](../ui/js/state.js) | Global state, settings/session load and debounced save |
 | [api.js](../ui/js/api.js) | Command wrappers, protocol URL builders, event listening |
-| [files.js](../ui/js/files.js) | Grid/list rendering, selection, focus, drag out, thumbnail scheduling, card tiles |
+| [files.js](../ui/js/files.js) | Grid/list rendering, incremental patching, view stash, selection, focus, drag out, thumbnail scheduling, card tiles |
 | [preview.js](../ui/js/preview.js) | Preview pane, metadata, text/media panels |
-| [player.js](../ui/js/player.js) | Playback queue, audio engines, playlists |
+| [player.js](../ui/js/player.js) | Playback queue, audio engines, audio-reactive analysis, playlists |
 | [playlistbrowser.js](../ui/js/playlistbrowser.js) | Playlist browser tab: accordion, inline rename, reorder, track trimming, M3U export |
 | [ops.js](../ui/js/ops.js) / [queue.js](../ui/js/queue.js) | File operations and the operations tab |
 | [concat.js](../ui/js/concat.js) | Concatenate dialog: drag ordering, target format and quality, queue handoff |
@@ -348,7 +366,7 @@ Data locations are documented in the README under **Transparent Footprint**.
 | [updates.js](../ui/js/updates.js) | Update check, download progress, install |
 | [midtrunc.js](../ui/js/midtrunc.js) | Middle-ellipsis fitting for names and paths marked with `data-mid` |
 | [winbounds.js](../ui/js/winbounds.js) | Window geometry capture for the reopen-at-last-position setting |
-| [icons.js](../ui/js/icons.js) / [util.js](../ui/js/util.js) | Inline SVG icons and formatting/path helpers |
+| [icons.js](../ui/js/icons.js) / [util.js](../ui/js/util.js) | Inline SVG icons and formatting/path/listing-diff helpers |
 
 Middle ellipsis ([midtrunc.js](../ui/js/midtrunc.js)): anything carrying `data-mid="name"` or `data-mid="path"`
 is fitted by a `MutationObserver` on child/text changes plus one `ResizeObserver` per pane, coalesced into a

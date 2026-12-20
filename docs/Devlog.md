@@ -5,8 +5,8 @@ current tree. It is reconstructed from the session export kept in `untracked/` (
 transcripts, the git history and the published GitHub release notes; every milestone below corresponds to a real
 commit or release.
 
-**Shape of the project so far:** 222 user requests, 50 commits, 39 tags (`preview`, `v0.1.0`, `v0.2.0`–`v0.2.36`)
-and 38 published releases (including the `preview` pre-release) in seven weeks. Development runs in request
+**Shape of the project so far:** 227 user requests, 52 commits, 40 tags (`preview`, `v0.1.0`, `v0.2.0`–`v0.2.37`)
+and 39 published releases (including the `preview` pre-release) in seven weeks. Development runs in request
 batches: a feature request or a group of related refinements, then "commit, push, tag, release", which produces
 one broad commit, one annotated tag and one release — carrying five platform assets since `v0.2.8`.
 
@@ -362,6 +362,31 @@ metadata; `Entry.untracked` marks files in the first set and folders in the seco
 the user suggested a tiny orange `U`, which became the final rendering: a bare orange `U` on grid folder tiles,
 card thumbnails and list rows, with distinct *Untracked* and *Contains untracked files* tooltips.
 
+## 20. Instant tab switching and three-band audio reactions (v0.2.37, Dec 20)
+
+`v0.2.37` landed two batches that had accumulated uncommitted after `v0.2.36`. The first answered a report that
+switching tabs reopened folders and rebuilt their view. [main.js](../ui/js/main.js) now stashes a folder tab's
+rendered DOM (`stashActiveView` in [files.js](../ui/js/files.js)) when leaving and restores it (`restoreView`)
+without the paint-brush loader; navigating within a tab discards its stash. A 15-minute, 32-entry listing cache
+lets the return refresh run silently: the fresh listing is diffed against the cached one with
+`listingEntryDiff`/`listingChanged` in [util.js](../ui/js/util.js), and `patchFilesView` updates only added,
+removed or changed entries. Lazy card jobs (details, fonts, pages and SoundFont previews) apply their results
+even when the card node is detached, so stashed views finish enriching. Treemap tabs keep up to six canvas
+snapshots (`captureSnapshot`/`applySnapshot` in [viz.js](../ui/js/viz.js)) and restore the drawn view without a
+scan or repaint while refreshed scans still merge structurally in place. The diff helpers gained Node tests in
+`scripts/test-listingdiff.mjs`. A question in the same batch pointed out that folder grid cards render the
+recursive orange `U` twice; both were the folder's own recursive marker, and the duplicate rendering was noted
+for a later pass.
+
+The second batch made the grid audio reaction three-band. [player.js](../ui/js/player.js) routes the playing
+engine through three filtered time-domain analysers sharing a zero-gain sink: a 170 Hz low-pass for bass,
+cascaded 240–2200 Hz band passes for mids and a 3000 Hz high-pass for treble. Bass RMS is smoothed against an
+adaptive baseline and requires a rising edge, so kicks pulse `--beat` once instead of retriggering on a slow
+tail. Mid energy advances a continuous hue phase that feeds `--beat-rgb`, sliding the thumbnail pulse color
+around the theme hue and easing back when mids stop. Treble transients set `--treble` and advance
+`--spark-angle`, driving conic-gradient glints around grid card rims in [app.css](../ui/app.css). All audio
+variables and derived state clear when playback stops, pauses or mutes, and reduced motion hides both effects.
+
 ## Recurring patterns
 
 
@@ -619,6 +644,11 @@ Each row is one user request in the session export; `#` is its position.
 | 220 | v0.2.36 | Mark folders containing untracked files and untracked files themselves recursively using Git ignore rules |
 | 221 | v0.2.36 | Use a tiny orange U for untracked markers |
 | 222 | v0.2.36 | Commit, push, tag, release |
+| 223 | v0.2.37 | Explain why a folder card shows two orange U markers |
+| 224 | v0.2.37 | Switching back to a tab should not show "Opening folder" or rebuild unchanged folders; patch only differences and reuse recent folder/treemap views |
+| 225 | v0.2.37 | Make the audio pulse respond more strongly to bass drums |
+| 226 | v0.2.37 | Slide the pulse color with mid tones and sparkle grid icon rims on treble |
+| 227 | v0.2.37 | Commit, push, tag, release |
 
 ## See also
 
