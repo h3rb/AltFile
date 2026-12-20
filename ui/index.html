@@ -71,9 +71,10 @@
 
           <div class="search" id="searchbox">
             <span class="search-glyph" id="search-glyph"></span>
-            <input id="search-input" type="text" spellcheck="false" autocomplete="off" placeholder="Filter files" aria-label="Search files">
+            <input id="search-input" type="text" spellcheck="false" autocomplete="off" placeholder="Filter files" aria-label="Search files" aria-autocomplete="list">
             <button class="scope-btn" id="search-scope" type="button" title="Search this folder only"></button>
             <kbd class="search-kbd">/</kbd>
+            <div class="search-suggest" id="search-suggest" role="listbox" aria-label="Recent searches" hidden></div>
           </div>
 
           <div class="view-switch" role="group" aria-label="View mode">

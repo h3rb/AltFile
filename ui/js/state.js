@@ -15,6 +15,8 @@ export function snapNestedShare(value) {
 export const state = {
   app: null,
   places: [],
+  recycleBin: null,
+  hideRecycleBin: false,
   network: null,
   crossDevice: [],
   hiddenDevices: [],
@@ -40,6 +42,7 @@ export const state = {
   searchRecursive: false,
   searchWildcards: false,
   searchRegex: false,
+  searchHistory: [],
   searchError: null,
   filtering: false,
   defaultShell: 'default',
@@ -214,6 +217,19 @@ export async function loadSession() {
     state.searchRecursive = saved.searchRecursive === true;
     state.searchWildcards = saved.searchWildcards === true;
     state.searchRegex = saved.searchRegex === true;
+    if (Array.isArray(saved.searchHistory)) {
+      const seen = new Set();
+      state.searchHistory = saved.searchHistory
+        .filter((item) => typeof item === 'string' && item.trim())
+        .filter((item) => {
+          const lower = item.trim().toLowerCase();
+          if (seen.has(lower)) return false;
+          seen.add(lower);
+          return true;
+        })
+        .map((item) => item.trim().slice(0, 200))
+        .slice(0, 8);
+    }
     state.defaultShell = ['default', 'cmd', 'powershell', 'git-bash'].includes(saved.defaultShell)
       ? saved.defaultShell
       : 'default';
@@ -221,6 +237,7 @@ export async function loadSession() {
     state.supportLegacy = saved.supportLegacy !== false;
     state.soundFont = typeof saved.soundFont === 'string' && saved.soundFont ? saved.soundFont : null;
     state.showPlaylists = saved.showPlaylists === true;
+    state.hideRecycleBin = saved.hideRecycleBin === true;
     state.reopenLastWindow = saved.reopenLastWindow !== false;
     state.windowBounds = normalizeWindowBounds(saved.windowBounds);
     if (Number.isFinite(saved.queueSplit)) {
@@ -304,12 +321,14 @@ export function captureSession() {
     searchRecursive: state.searchRecursive,
     searchWildcards: state.searchWildcards,
     searchRegex: state.searchRegex,
+    searchHistory: state.searchHistory,
     defaultShell: state.defaultShell,
     modelSpin: state.modelSpin,
     supportLegacy: state.supportLegacy,
     soundFont: state.soundFont,
     themeHue: state.themeHue,
     showPlaylists: state.showPlaylists,
+    hideRecycleBin: state.hideRecycleBin,
     reopenLastWindow: state.reopenLastWindow,
     windowBounds: state.windowBounds,
     queueSplit: state.queueSplit,

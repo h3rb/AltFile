@@ -466,6 +466,12 @@ function vcsMarkHtml(entry) {
   return `<span class="row-vcs vcs-${esc(entry.vcs)}" title="${vcsName(entry)} repository">${esc(entry.vcs)}</span>`;
 }
 
+function untrackedMarkHtml(entry, location) {
+  if (!entry.untracked) return '';
+  const title = entry.isDir ? 'Contains untracked files' : 'Untracked';
+  return `<span class="untracked-u ${location}" title="${title}">U</span>`;
+}
+
 function folderTileHtml(entry) {
   const color = kindColor(entry.kind);
   return `
@@ -474,6 +480,7 @@ function folderTileHtml(entry) {
           <div class="folder-mosaic" hidden></div>
           <svg class="folder-frame" viewBox="2.8 4.8 18.4 15.4" preserveAspectRatio="none" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="frame-shadow" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path class="frame-line" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
           ${vcsRibbonHtml(entry)}
+          ${untrackedMarkHtml(entry, 'folder-untracked-u')}
           <div class="folder-counts" hidden>
             <span class="count-row">
               <span class="folder-count" data-role="folders">${icon('folder', 14)}<span class="count-value">0</span></span>
@@ -599,6 +606,7 @@ function cardHtml(entry, index) {
       <div class="${thumbClass}"${thumb ? ` data-thumb-path="${esc(entry.path)}" data-thumb-mtime="${entry.modified || 0}"` : ''}${gif ? ` data-gif-path="${esc(entry.path)}" data-gif-mtime="${entry.modified || 0}"` : ''}${hoverVideo ? ` data-video-path="${esc(entry.path)}"` : ''}>
         ${thumbBody}
         ${badgeHtml(entry)}
+        ${untrackedMarkHtml(entry, 'card-untracked-u')}
         ${churn ? `<span class="git-churn" title="${esc(syncNote || churn)}">${esc(churn)}</span>` : ''}
         ${entry.kind === 'shortcut' ? `<span class="shortcut-mark" title="Shortcut">${icon('link', 11)}</span>` : ''}
       </div>
@@ -630,6 +638,7 @@ function rowHtml(entry, index) {
       <div class="cell-name">
         <span class="row-icon" style="--kind-color:${color}">${kindIcon(entry.kind, 16)}${vcsMarkHtml(entry)}</span>
         ${nameBlock}
+        ${untrackedMarkHtml(entry, 'row-untracked-u')}
         ${entry.isSymlink ? '<span class="symlink-badge">link</span>' : ''}
       </div>
       <div class="cell-size"${entry.isDir ? ` data-size-path="${esc(entry.path)}" data-size-mtime="${entry.modified || 0}"` : ''}>${entry.isDir ? '—' : esc(humanSize(entry.size))}</div>

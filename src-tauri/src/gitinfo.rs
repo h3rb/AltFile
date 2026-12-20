@@ -37,6 +37,8 @@ pub struct FolderGit {
     ahead: HashSet<String>,
     behind: HashSet<String>,
     stats: HashMap<String, Churn>,
+    untracked_files: HashSet<String>,
+    untracked_dirs: HashSet<String>,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -91,6 +93,18 @@ pub fn file_git(folder: &FolderGit, path: &Path) -> Option<FileGit> {
     })
 }
 
+pub fn file_untracked(folder: &FolderGit, path: &Path) -> bool {
+    key_for(&folder.root, path)
+        .map(|key| folder.untracked_files.contains(&key))
+        .unwrap_or(false)
+}
+
+pub fn dir_has_untracked(folder: &FolderGit, path: &Path) -> bool {
+    key_for(&folder.root, path)
+        .map(|key| folder.untracked_dirs.contains(&key))
+        .unwrap_or(false)
+}
+
 fn load(dir: &Path) -> Option<FolderGit> {
     let (root, gitdir) = discover(dir)?;
     let branch = read_branch(&gitdir).unwrap_or_else(|| "unknown".to_string());
@@ -109,6 +123,10 @@ fn load(dir: &Path) -> Option<FolderGit> {
     if git_program().is_none() {
         return Some(folder);
     }
+
+    let (untracked_files, untracked_dirs) = untracked_paths(&root, dir);
+    folder.untracked_files = untracked_files;
+    folder.untracked_dirs = untracked_dirs;
 
     let base = ["main", "master", "origin/main", "origin/master"]
         .into_iter()
@@ -253,6 +271,7 @@ fn output(root: &Path, args: &[&str]) -> Option<String> {
         .arg("-c")
         .arg("core.quotepath=false")
         .args(args)
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
@@ -280,6 +299,69 @@ fn pathspec(root: &Path, dir: &Path) -> String {
         ".".to_string()
     } else {
         text
+    }
+}
+
+fn untracked_paths(root: &Path, dir: &Path) -> (HashSet<String>, HashSet<String>) {
+    let spec = pathspec(root, dir);
+    let out = output(
+        root,
+        &[
+            "status",
+            "--porcelain=v1",
+            "-z",
+            "--untracked-files=all",
+            "--ignored=no",
+            "--no-renames",
+            "--",
+            &spec,
+        ],
+    );
+    out.map(|text| parse_untracked_status(&text))
+        .unwrap_or_default()
+}
+
+fn parse_untracked_status(text: &str) -> (HashSet<String>, HashSet<String>) {
+    let mut files = HashSet::new();
+    let mut dirs = HashSet::new();
+    let mut fields = text.split('\0');
+    while let Some(field) = fields.next() {
+        let bytes = field.as_bytes();
+        if bytes.len() < 4 {
+            continue;
+        }
+        let x = bytes[0];
+        let y = bytes[1];
+        if matches!(x, b'R' | b'C') || matches!(y, b'R' | b'C') {
+            fields.next();
+        }
+        if x != b'?' || y != b'?' {
+            continue;
+        }
+        let raw = &field[3..];
+        let is_dir = raw.ends_with('/');
+        let key = normalize_key(raw)
+            .trim_end_matches('/')
+            .trim_start_matches('/')
+            .to_string();
+        if key.is_empty() {
+            continue;
+        }
+        if is_dir {
+            dirs.insert(key.clone());
+        } else {
+            files.insert(key.clone());
+        }
+        add_parent_dirs(&mut dirs, &key);
+    }
+    (files, dirs)
+}
+
+fn add_parent_dirs(dirs: &mut HashSet<String>, key: &str) {
+    let mut end = key.len();
+    while let Some(pos) = key[..end].rfind('/') {
+        dirs.insert(key[..pos].to_string());
+        end = pos;
     }
 }
 
@@ -419,5 +501,78 @@ mod tests {
         assert_eq!(gitdir, nested.join(".git"));
         assert_eq!(read_branch(&gitdir), Some("main".to_string()));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parses_untracked_status_and_marks_ancestor_dirs() {
+        let text = "?? src/deep/new.txt\0?? nested/\0?? My Folder/new file.txt\0 M src/tracked.c\0R  new.txt\0old.txt\0";
+        let (files, dirs) = parse_untracked_status(text);
+        assert!(files.contains(&normalize_key("src/deep/new.txt")));
+        assert!(files.contains(&normalize_key("My Folder/new file.txt")));
+        assert!(!files.contains(&normalize_key("src/tracked.c")));
+        assert!(!files.contains(&normalize_key("old.txt")));
+        assert!(dirs.contains(&normalize_key("src")));
+        assert!(dirs.contains(&normalize_key("src/deep")));
+        assert!(dirs.contains(&normalize_key("nested")));
+        assert!(dirs.contains(&normalize_key("My Folder")));
+    }
+
+    #[test]
+    fn finds_recursive_untracked_files_and_honors_gitignore() {
+        if git_program().is_none() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!(
+            "altfe-gitinfo-untracked-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("src/deep")).unwrap();
+        fs::create_dir_all(dir.join("ignored")).unwrap();
+        fs::write(dir.join(".gitignore"), "ignored/\n*.log\n").unwrap();
+        fs::write(dir.join("src/.gitignore"), "local.tmp\n").unwrap();
+        fs::write(dir.join("tracked.txt"), "tracked\n").unwrap();
+        fs::write(dir.join("src/tracked.c"), "int main(void){return 0;}\n").unwrap();
+        run_git(&dir, &["init", "-q"]);
+        run_git(&dir, &["config", "user.email", "test@example.com"]);
+        run_git(&dir, &["config", "user.name", "Test"]);
+        fs::write(dir.join(".git/info/exclude"), "excluded.tmp\n").unwrap();
+        run_git(&dir, &["add", "."]);
+        run_git(&dir, &["commit", "-qm", "init"]);
+
+        fs::write(dir.join("src/deep/new.txt"), "new\n").unwrap();
+        fs::write(dir.join("src/local.tmp"), "ignored\n").unwrap();
+        fs::write(dir.join("src/excluded.tmp"), "ignored\n").unwrap();
+        fs::write(dir.join("debug.log"), "ignored\n").unwrap();
+        fs::write(dir.join("ignored/also.txt"), "ignored\n").unwrap();
+
+        let folder = load(&dir).unwrap();
+        assert!(file_untracked(&folder, &dir.join("src/deep/new.txt")));
+        assert!(!file_untracked(&folder, &dir.join("src/local.tmp")));
+        assert!(!file_untracked(&folder, &dir.join("src/excluded.tmp")));
+        assert!(!file_untracked(&folder, &dir.join("debug.log")));
+        assert!(!file_untracked(&folder, &dir.join("ignored/also.txt")));
+        assert!(dir_has_untracked(&folder, &dir.join("src")));
+        assert!(dir_has_untracked(&folder, &dir.join("src/deep")));
+        assert!(!dir_has_untracked(&folder, &dir.join("ignored")));
+
+        let nested = load(&dir.join("src")).unwrap();
+        assert!(file_untracked(&nested, &dir.join("src/deep/new.txt")));
+        assert!(dir_has_untracked(&nested, &dir.join("src/deep")));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn run_git(dir: &Path, args: &[&str]) {
+        let status = Command::new(git_program().unwrap())
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {:?} failed", args);
     }
 }

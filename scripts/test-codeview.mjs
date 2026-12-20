@@ -61,6 +61,8 @@ test('git helpers describe sync state and churn', () => {
     gitTitle({ git: { state: 'behind', added: 4, removed: 1, commits: 2 } }, 'main'),
     'behind main · recent 2 commits: +4 −1'
   );
+  assert.equal(gitTitle({ untracked: true }), 'untracked');
+  assert.equal(gitTitle({ untracked: true, isDir: true }), 'contains untracked files');
   assert.equal(gitTitle({}), '');
 });
 

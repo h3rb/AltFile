@@ -174,6 +174,7 @@ export async function removeEntries(entries) {
         icon: 'trash',
       });
       await refreshFiles({ silent: true });
+      app.refreshRecycleBin?.();
     },
   });
 }

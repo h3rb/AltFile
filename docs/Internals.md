@@ -53,7 +53,7 @@ Commands are declared in the `invoke_handler` in [lib.rs](../src-tauri/src/lib.r
 | Previews | `text_preview`, `mesh_bounds`, `mesh_geometry`, `thumbnail`, `thumbnail_cache_stats`, `clear_thumbnail_cache` |
 | Archives and discs | `archive_summary`, `disc_summary`, `archive_extract`, `iso_info` |
 | Network | `network_places`, `network_computers`, `cross_device_places` |
-| File operations | `open_path`, `open_url`, `reveal_path`, `copy_text`, `copy_paths`, `delete_paths`, `create_folder`, `rename_path`, `concat_available`, `concat_media` |
+| File operations | `open_path`, `open_url`, `reveal_path`, `copy_text`, `copy_paths`, `delete_paths`, `recycle_bin_info`, `recycle_bin_open`, `empty_recycle_bin`, `create_folder`, `rename_path`, `concat_available`, `concat_media` |
 | Visualization | `viz_scan`, `cancel_scan`, `viz_watch`, `viz_cache_get`, `viz_cache_put` |
 | Shell menu | `shell_menu_items`, `shell_menu_invoke` |
 | Storage | `load_settings`, `save_settings`, `save_png`, `save_bytes` |
@@ -104,6 +104,13 @@ in the frontend, which strips legacy kinds and the Legacy filter when it is off.
 Directories also get a `vcs` field: one existence check inside the child for `.git`, `.svn`, then `CVS`/`.cvs`
 (in that order, `git` winning), which the grid renders as a faint `.git`/`.svn`/`.cvs` stamp and the list as a tiny
 tag on the folder icon.
+
+Inside a Git repository, [gitinfo.rs](../src-tauri/src/gitinfo.rs) runs `git status --porcelain -z
+--untracked-files=all` scoped to the listed folder, so `.gitignore`, nested ignore files, `.git/info/exclude`, and
+the user's global excludes decide what counts as untracked. Untracked file paths and every ancestor directory are
+cached with the folder's Git metadata; file entries get `untracked: true` when they match the first set, and folder
+entries get `untracked: true` when they appear in the second. Both render as a bare orange `U`, with a distinct
+tooltip for files and containing folders.
 
 Folder metadata is lazy and budgeted:
 
@@ -215,6 +222,11 @@ Disc images use dedicated readers:
 
 Both refuse oversized queries, and the recursive walk runs on the blocking pool.
 
+The toolbar search box also keeps `state.searchHistory` — up to eight recent queries, deduplicated
+case-insensitively and saved in the session. `rememberSearch` records a query only on `Enter` with a non-path
+query or when a suggestion is picked; `#search-suggest` filters that list as you type, applies an entry on click
+or `Enter`, steps with wrapping `↑`/`↓`, and closes on the first `Escape` (a second `Escape` clears the query).
+
 ## Treemap
 
 [viz.rs](../src-tauri/src/viz.rs) scans recursively with no entry cap, streams `viz:partial` snapshots and
@@ -237,6 +249,16 @@ the Windows shell Network folder for machines the browse list misses. Results ar
 Cross Device enumerates linked gadgets from `%USERPROFILE%\CrossDevice`. The sidebar checks portable devices once a
 minute and on window focus and dims entries whose gadget is gone; hidden entries are stored in the session so
 they stay hidden until the device reconnects.
+
+The Recycle Bin / Trash row sits at the end of `#drive-list` on Windows and Linux. `recycle_bin_info` returns
+`{ name, count, size }`: Windows calls `SHQueryRecycleBinW`; Linux counts top-level entries under
+`$XDG_DATA_HOME/Trash/files` with recursive bytes and polls the desktop's own name through `gio info` on
+`trash:///`, falling back to a locale map (`en_GB` → *Rubbish Bin*, otherwise *Trash*). The sidebar refreshes it at
+boot, on focus, after in-app deletes, after emptying and on a 30-second interval that only runs while the window
+has focus. **Open** launches `explorer.exe shell:RecycleBinFolder` on Windows or `xdg-open`/`gio open trash:///`
+on Linux; **Empty** calls `SHEmptyRecycleBinW` (the shell's own dialogs) or `gio trash --empty` with a local
+`files/` + `info/` purge fallback, after an app confirmation on Linux. `state.hideRecycleBin` removes the row and
+skips polling.
 
 ## File operations and the queue
 
@@ -282,7 +304,8 @@ destroyed.
 [settings.rs](../src-tauri/src/settings.rs) reads and writes `<data>/settings.json` with a temp-file + rename so a
 crash cannot leave a half-written file. The single file holds the whole snapshot built by `captureSession` in
 [state.js](../ui/js/state.js): keybindings, tabs, bookmarks, recent folders, hidden devices, playback and playlist
-state, preview preferences, the legacy-format toggle, the reopen-window toggle and the last window bounds.
+state, preview preferences, search history, the recycle-bin hide toggle, the legacy-format toggle, the
+reopen-window toggle and the last window bounds.
 Saving is debounced and best-effort; a failed save never interrupts browsing. `settings.rs` also contains the
 startup restore: bounds outside 320–20000 px are ignored, a position that no longer overlaps any monitor is
 replaced by centering, and maximize is applied last.
@@ -345,6 +368,7 @@ markup (including `<mark>` search highlights) is stored for restore, and the ful
 | Executable icons | Shell icons | None |
 | System Menu, window menu, Explorer registration | Yes | Hidden |
 | Network / Cross Device sidebar groups | Yes | Hidden |
+| Recycle Bin / Trash sidebar entry | Recycle Bin via shell APIs | Local Trash with desktop name |
 | Terminal shells | cmd, PowerShell, Git Bash | Default shell from `$SHELL` |
 
 ## Tests
@@ -352,5 +376,5 @@ markup (including `<mark>` search highlights) is stored for restore, and the ful
 Rust unit tests live beside the code (`#[cfg(test)]` modules in the backend files, covering classification,
 archive parsing, ISO/UDF, Atari disks, legacy sniffers, mesh bounds, source-code summaries, git metadata,
 the rasterizer, extraction safety and merge rules). Frontend logic with no DOM dependency is tested from
-`scripts/` with plain Node scripts (`test-chips.mjs`, `test-codeview.mjs`, `test-keyboard.mjs`,
-`test-marquee.mjs`, `test-mosaic.mjs`, `test-tracker.mjs`).
+`scripts/` with plain Node scripts (`test-chips.mjs`, `test-codeview.mjs`, `test-highlight.mjs`,
+`test-keyboard.mjs`, `test-marquee.mjs`, `test-midtrunc.mjs`, `test-mosaic.mjs`, `test-tracker.mjs`).

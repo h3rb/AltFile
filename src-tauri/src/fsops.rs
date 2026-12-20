@@ -25,6 +25,7 @@ pub struct Entry {
     pub hidden: bool,
     pub lang: Option<String>,
     pub git: Option<gitinfo::FileGit>,
+    pub untracked: bool,
     pub vcs: Option<String>,
 }
 
@@ -192,6 +193,7 @@ pub fn list_dir(path: String, show_hidden: bool) -> Result<Listing, String> {
             hidden,
             lang,
             git: None,
+            untracked: false,
             vcs: if is_dir {
                 vcs_marker(&item_path).map(str::to_string)
             } else {
@@ -203,8 +205,12 @@ pub fn list_dir(path: String, show_hidden: bool) -> Result<Listing, String> {
     let git_folder = gitinfo::folder(&dir);
     if let Some(folder) = &git_folder {
         for entry in entries.iter_mut() {
-            if !entry.is_dir {
-                entry.git = gitinfo::file_git(folder, Path::new(&entry.path));
+            let entry_path = Path::new(&entry.path);
+            if entry.is_dir {
+                entry.untracked = gitinfo::dir_has_untracked(folder, entry_path);
+            } else {
+                entry.git = gitinfo::file_git(folder, entry_path);
+                entry.untracked = gitinfo::file_untracked(folder, entry_path);
             }
         }
     }
@@ -488,6 +494,257 @@ fn places(app: tauri::AppHandle) -> Vec<Place> {
     }
 
     places
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecycleBinInfo {
+    pub name: String,
+    pub count: u64,
+    pub size: u64,
+}
+
+#[tauri::command]
+pub async fn recycle_bin_info() -> Result<RecycleBinInfo, String> {
+    tauri::async_runtime::spawn_blocking(recycle_bin_info_sync)
+        .await
+        .map_err(|e| format!("Could not read the trash: {e}"))?
+}
+
+#[cfg(windows)]
+fn recycle_bin_info_sync() -> Result<RecycleBinInfo, String> {
+    use windows::core::PCWSTR;
+    use windows::Win32::UI::Shell::{SHQueryRecycleBinW, SHQUERYRBINFO};
+
+    let mut info = SHQUERYRBINFO {
+        cbSize: std::mem::size_of::<SHQUERYRBINFO>() as u32,
+        ..Default::default()
+    };
+    unsafe { SHQueryRecycleBinW(PCWSTR::null(), &mut info) }
+        .map_err(|e| format!("Could not read the Recycle Bin: {e}"))?;
+    Ok(RecycleBinInfo {
+        name: "Recycle Bin".into(),
+        count: info.i64NumItems.max(0) as u64,
+        size: info.i64Size.max(0) as u64,
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn recycle_bin_info_sync() -> Result<RecycleBinInfo, String> {
+    let dir = trash_dir();
+    let (count, size) = local_trash_usage(&dir);
+    Ok(RecycleBinInfo {
+        name: trash_display_name(),
+        count,
+        size,
+    })
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn recycle_bin_info_sync() -> Result<RecycleBinInfo, String> {
+    Ok(RecycleBinInfo {
+        name: "Trash".into(),
+        count: 0,
+        size: 0,
+    })
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub async fn recycle_bin_open() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        std::process::Command::new("explorer.exe")
+            .arg("shell:RecycleBinFolder")
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Could not open the Recycle Bin: {e}"))
+    })
+    .await
+    .map_err(|e| format!("Could not open the Recycle Bin: {e}"))?
+}
+
+#[cfg(target_os = "linux")]
+#[tauri::command]
+pub async fn recycle_bin_open() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        use std::process::Command;
+
+        if Command::new("xdg-open").arg("trash:///").spawn().is_ok() {
+            return Ok(());
+        }
+        Command::new("gio")
+            .args(["open", "trash:///"])
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Could not open the Trash: {e}"))
+    })
+    .await
+    .map_err(|e| format!("Could not open the Trash: {e}"))?
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+#[tauri::command]
+pub async fn recycle_bin_open() -> Result<(), String> {
+    Err("The trash is not available on this platform".into())
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub async fn empty_recycle_bin() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        use windows::core::PCWSTR;
+        use windows::Win32::UI::Shell::SHEmptyRecycleBinW;
+
+        // Flags 0 keep the shell's own confirmation and progress dialogs.
+        unsafe { SHEmptyRecycleBinW(None, PCWSTR::null(), 0) }
+            .map_err(|e| format!("Could not empty the Recycle Bin: {e}"))
+    })
+    .await
+    .map_err(|e| format!("Could not empty the Recycle Bin: {e}"))?
+}
+
+#[cfg(target_os = "linux")]
+#[tauri::command]
+pub async fn empty_recycle_bin() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(empty_trash_sync)
+        .await
+        .map_err(|e| format!("Could not empty the Trash: {e}"))?
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+#[tauri::command]
+pub async fn empty_recycle_bin() -> Result<(), String> {
+    Err("The trash is not available on this platform".into())
+}
+
+#[cfg(target_os = "linux")]
+fn trash_dir() -> PathBuf {
+    std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .map(|home| PathBuf::from(home).join(".local").join("share"))
+        })
+        .unwrap_or_else(|| PathBuf::from(".local/share"))
+        .join("Trash")
+}
+
+#[cfg(target_os = "linux")]
+fn trash_display_name() -> String {
+    use std::process::Command;
+
+    // gvfs reports the desktop's own translated name, so "Rubbish Bin" or
+    // "Wastebasket" come from the environment rather than a hardcoded list.
+    if let Ok(output) = Command::new("gio")
+        .args(["info", "-a", "standard::display-name", "trash:///"])
+        .output()
+    {
+        if output.status.success() {
+            for line in String::from_utf8_lossy(&output.stdout).lines() {
+                if let Some(rest) = line.trim().strip_prefix("standard::display-name:") {
+                    let name = rest.trim().trim_matches('"');
+                    if !name.is_empty() {
+                        return name.to_string();
+                    }
+                }
+            }
+        }
+    }
+    trash_name_for_locale(&current_locale()).to_string()
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn current_locale() -> String {
+    ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .find_map(|key| std::env::var(key).ok().filter(|value| !value.is_empty()))
+        .unwrap_or_default()
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn trash_name_for_locale(locale: &str) -> &'static str {
+    let language = locale.split(['.', '@']).next().unwrap_or("");
+    if language.eq_ignore_ascii_case("en_GB") {
+        "Rubbish Bin"
+    } else {
+        "Trash"
+    }
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn local_trash_usage(trash: &Path) -> (u64, u64) {
+    let mut count = 0u64;
+    let mut size = 0u64;
+    let Ok(entries) = fs::read_dir(trash.join("files")) else {
+        return (0, 0);
+    };
+    let mut stack = Vec::new();
+    for entry in entries.flatten() {
+        count += 1;
+        let path = entry.path();
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_dir() {
+            stack.push(path);
+        } else if file_type.is_file() {
+            size += entry.metadata().map(|meta| meta.len()).unwrap_or(0);
+        }
+    }
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            if file_type.is_dir() {
+                stack.push(entry.path());
+            } else if file_type.is_file() {
+                size += entry.metadata().map(|meta| meta.len()).unwrap_or(0);
+            }
+        }
+    }
+    (count, size)
+}
+
+#[cfg(target_os = "linux")]
+fn empty_trash_sync() -> Result<(), String> {
+    use std::process::Command;
+
+    let emptied = Command::new("gio")
+        .args(["trash", "--empty"])
+        .output()
+        .map(|output| output.status.success())
+        .unwrap_or(false);
+    if emptied {
+        return Ok(());
+    }
+    purge_local_trash(&trash_dir())
+}
+
+#[cfg(target_os = "linux")]
+fn purge_local_trash(trash: &Path) -> Result<(), String> {
+    for sub in ["files", "info"] {
+        let dir = trash.join(sub);
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(format!("Could not read {}: {error}", dir.display())),
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let result = if path.is_dir() {
+                fs::remove_dir_all(&path)
+            } else {
+                fs::remove_file(&path)
+            };
+            result.map_err(|error| format!("Could not delete {}: {error}", path.display()))?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(windows)]
@@ -1311,6 +1568,29 @@ mod tests {
         assert_eq!(vcs_marker(&svn), Some("svn"));
         assert_eq!(vcs_marker(&cvs), Some("cvs"));
         assert_eq!(vcs_marker(&plain), None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn trash_name_follows_the_locale() {
+        assert_eq!(trash_name_for_locale("en_GB.UTF-8"), "Rubbish Bin");
+        assert_eq!(trash_name_for_locale("en_GB@euro"), "Rubbish Bin");
+        assert_eq!(trash_name_for_locale("en_US.UTF-8"), "Trash");
+        assert_eq!(trash_name_for_locale("de_DE.UTF-8"), "Trash");
+        assert_eq!(trash_name_for_locale("C.UTF-8"), "Trash");
+        assert_eq!(trash_name_for_locale(""), "Trash");
+    }
+
+    #[test]
+    fn trash_usage_counts_top_level_items_and_bytes() {
+        let dir = fixture("trash-usage");
+        let trash = dir.join("Trash");
+        fs::create_dir_all(trash.join("files/folder")).unwrap();
+        write(&trash.join("files"), "one.bin", 100);
+        write(&trash.join("files/folder"), "two.bin", 50);
+        fs::create_dir_all(trash.join("info")).unwrap();
+        assert_eq!(local_trash_usage(&trash), (2, 150));
+        assert_eq!(local_trash_usage(&dir.join("missing")), (0, 0));
         let _ = fs::remove_dir_all(&dir);
     }
 }

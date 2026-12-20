@@ -24,6 +24,33 @@ const NESTED_SHARE_LABELS = {
 
 const RELEASE_NOTES = [
   {
+    version: '0.2.36',
+    sections: [
+      {
+        title: 'Recycle Bin and Trash',
+        items: [
+          'This PC lists the Recycle Bin on Windows or Trash on Linux at the bottom with its item count and size, refreshed at startup, on focus, after in-app deletes, and every 30 seconds while the window is focused.',
+          'Right-click it for Open and Empty: Windows uses the shell’s own confirmation and progress dialogs, while Linux asks first and follows the desktop’s own name for the bin.',
+          'Windows integration and Linux integration settings add a Hide Recycle Bin / Hide Trash toggle that removes the row without touching the bin.',
+        ],
+      },
+      {
+        title: 'Search history',
+        items: [
+          'Click the toolbar search box to see up to eight recent searches; keep typing to filter them, then press Enter or click one to apply it.',
+          'Arrow keys move through the list, Escape closes the list before clearing the query, and the history persists across restarts.',
+        ],
+      },
+      {
+        title: 'Untracked markers',
+        items: [
+          'Untracked files carry a tiny orange U on their grid card or list row; folders containing any untracked file below them carry the same U with a distinct tooltip.',
+          'Detection follows the repository’s Git ignore rules, including nested .gitignore files and exclude files, through arbitrarily deep subfolders.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.2.35',
     sections: [
       {
@@ -1028,11 +1055,34 @@ function settingsHtml() {
       <div class="settings-group-title">Windows integration</div>
       <div class="setting-row">
         <div class="setting-main">
+          <div class="setting-label">Hide Recycling Bin</div>
+          <div class="setting-desc">Remove the Recycle Bin entry from the This PC list in the sidebar. The bin itself is untouched; it stays reachable from the desktop and Explorer.</div>
+        </div>
+        <div class="setting-control">
+          <input type="checkbox" id="settings-hide-recycle-bin"${state.hideRecycleBin ? ' checked' : ''}>
+        </div>
+      </div>
+      <div class="setting-row">
+        <div class="setting-main">
           <div class="setting-label">File Explorer context menu</div>
           <div class="setting-desc">Adds <strong>Explore in AltFile</strong> to the right-click menu for folders and folder backgrounds. It opens AltFile at that folder, or focuses the open window and navigates it there. Windows 11 keeps these entries in the classic menu: press Shift+F10 (or the Menu key), or choose <strong>Show more options</strong>. The button removes them again once they are installed.</div>
         </div>
         <div class="setting-control">
           <button class="mini-btn" id="settings-install-menu" type="button">${icon('external', 12)} Add AltFile Context Menu Items</button>
+        </div>
+      </div>
+    </div>` : ''}
+
+    ${appInfo.platform === 'linux' ? `
+    <div class="settings-group">
+      <div class="settings-group-title">Linux integration</div>
+      <div class="setting-row">
+        <div class="setting-main">
+          <div class="setting-label">Hide ${esc(state.recycleBin?.name || 'Trash')}</div>
+          <div class="setting-desc">Remove the ${esc(state.recycleBin?.name || 'Trash')} entry from the This PC list in the sidebar. The trash itself is untouched; it stays reachable from your file manager.</div>
+        </div>
+        <div class="setting-control">
+          <input type="checkbox" id="settings-hide-recycle-bin"${state.hideRecycleBin ? ' checked' : ''}>
         </div>
       </div>
     </div>` : ''}
@@ -1244,6 +1294,13 @@ export function openSettings() {
     }
     const reset = body.querySelector('#settings-soundfont-reset');
     if (reset) reset.hidden = true;
+  });
+
+  body.querySelector('#settings-hide-recycle-bin')?.addEventListener('change', (event) => {
+    state.hideRecycleBin = event.target.checked;
+    scheduleSave();
+    app.renderSidebar?.();
+    if (!state.hideRecycleBin) app.refreshRecycleBin?.();
   });
 
   body.querySelector('#settings-show-playlists')?.addEventListener('change', (event) => {

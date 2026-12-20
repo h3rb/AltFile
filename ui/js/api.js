@@ -36,6 +36,9 @@ function invoke(cmd, args) {
 export const api = {
   appInfo: () => invoke('app_info'),
   listPlaces: () => invoke('list_places'),
+  recycleBinInfo: () => invoke('recycle_bin_info'),
+  openRecycleBin: () => invoke('recycle_bin_open'),
+  emptyRecycleBin: () => invoke('empty_recycle_bin'),
   networkPlaces: () => invoke('network_places'),
   networkComputers: () => invoke('network_computers'),
   crossDevicePlaces: () => invoke('cross_device_places'),

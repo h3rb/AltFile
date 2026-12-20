@@ -1,8 +1,9 @@
 import { state, activeTab, app, scheduleSave } from './state.js';
 import { esc, basename, humanSize, uid } from './util.js';
 import { icon } from './icons.js';
-import { toast } from './dialogs.js';
+import { showMenu, toast } from './dialogs.js';
 import { updatePillHtml } from './updates.js';
+import { api } from './api.js';
 
 const QUICK_ICONS = {
   home: 'home',
@@ -129,7 +130,7 @@ export function renderDrives() {
   const current = activePath();
   const drives = state.places.filter((place) => place.kind === 'drive');
   const focusedPath = driveList.contains(document.activeElement) ? document.activeElement.dataset.path : null;
-  driveList.innerHTML = drives.length
+  const driveHtml = drives.length
     ? drives
         .map((drive) => {
           const hasSpace = Number.isFinite(drive.total) && Number.isFinite(drive.free) && drive.total > 0;
@@ -146,9 +147,62 @@ export function renderDrives() {
         })
         .join('')
     : '<div class="nav-empty">No drives detected.</div>';
+  const platform = state.app ? state.app.platform : 'windows';
+  const hasTrash = platform === 'windows' || platform === 'linux';
+  driveList.innerHTML = driveHtml + (hasTrash && !state.hideRecycleBin ? recycleItemHtml(platform) : '');
   if (focusedPath) {
     Array.from(driveList.querySelectorAll('[data-path]'))
       .find((button) => samePath(button.dataset.path, focusedPath))?.focus({ preventScroll: true });
+  }
+}
+
+function recycleItemHtml(platform) {
+  const info = state.recycleBin;
+  const name = info?.name || (platform === 'linux' ? 'Trash' : 'Recycle Bin');
+  const count = info?.count || 0;
+  const size = info?.size || 0;
+  const meta = info ? (count > 0 ? humanSize(size) : 'Empty') : '';
+  const title = info
+    ? count > 0
+      ? `${name} · ${count} item${count === 1 ? '' : 's'} · ${humanSize(size)}`
+      : `${name} is empty`
+    : name;
+  return `
+    <div class="drive-wrap">
+      <button class="nav-item" type="button" data-recycle="1" title="${esc(title)}">
+        ${icon('trash', 15)}
+        <span class="nav-name" data-mid="name">${esc(name)}</span>
+        ${meta ? `<span class="nav-meta">${esc(meta)}</span>` : ''}
+      </button>
+    </div>`;
+}
+
+let recycleRefreshing = false;
+let recyclePending = false;
+
+export async function refreshRecycleBin() {
+  const platform = state.app ? state.app.platform : 'windows';
+  if (platform !== 'windows' && platform !== 'linux') return;
+  if (state.hideRecycleBin) return;
+  if (recycleRefreshing) {
+    recyclePending = true;
+    return;
+  }
+  recycleRefreshing = true;
+  try {
+    do {
+      recyclePending = false;
+      const info = await api.recycleBinInfo();
+      state.recycleBin = {
+        count: Number(info?.count) || 0,
+        size: Number(info?.size) || 0,
+      };
+      renderDrives();
+    } while (recyclePending);
+  } catch (error) {
+    console.warn('Could not read the Recycle Bin', error);
+  } finally {
+    recycleRefreshing = false;
   }
 }
 
@@ -335,6 +389,11 @@ function onListClick(event) {
     app.openPlaylist?.(playlist.dataset.playlistId);
     return;
   }
+  const recycle = event.target.closest('.nav-item[data-recycle]');
+  if (recycle) {
+    app.openRecycleBin?.();
+    return;
+  }
   const item = event.target.closest('.nav-item[data-path]');
   if (!item) return;
   app.navigate?.(item.dataset.path);
@@ -349,6 +408,23 @@ function onListContextMenu(event) {
     const id = playlist.dataset.playlistId;
     expandedPlaylistId = expandedPlaylistId === id ? null : id;
     renderSidebar();
+    return;
+  }
+  const recycle = event.target.closest('.nav-item[data-recycle]');
+  if (recycle) {
+    event.preventDefault();
+    event.stopPropagation();
+    const platform = state.app ? state.app.platform : 'windows';
+    const name = state.recycleBin?.name || (platform === 'linux' ? 'Trash' : 'Recycle Bin');
+    showMenu({
+      x: event.clientX,
+      y: event.clientY,
+      items: [
+        { label: 'Open', icon: 'folder', onClick: () => app.openRecycleBin?.() },
+        { separator: true },
+        { label: `Empty ${name}`, icon: 'trash', danger: true, onClick: () => app.emptyRecycleBin?.() },
+      ],
+    });
     return;
   }
   const item = event.target.closest('.nav-item[data-path]');

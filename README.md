@@ -27,6 +27,13 @@ treemap visualization of any folder — and it builds as a portable executable f
   that is no longer connected, labeling it *Disconnected*. Right-click a disconnected device and choose
   **Remove from view** to hide it until it reconnects; the entry reappears by itself the next time the
   device is attached.
+- **Recycle Bin / Trash** appears at the bottom of *This PC* on Windows and Linux with its item count and
+  size (or *Empty*), refreshed at startup, on window focus, after in-app deletes and every 30 seconds while the
+  window is focused. Right-click it for **Open** and **Empty**; Windows runs the shell's own confirmation and
+  progress dialogs, while Linux asks first, follows the desktop's own name for the bin (such as *Trash*,
+  *Rubbish Bin* or *Wastebasket*) and empties it through `gio` with a local-trash fallback.
+  **Settings → Windows integration → Hide Recycling Bin** (or **Linux integration → Hide Trash**) removes the
+  row without touching the bin.
 - **Smart thumbnails** generated on demand and cached by a key over the file path, size and modification time
   (512 MB LRU-style cache):
   - Windows: images (with EXIF orientation), video/audio posters, PDF first pages through the Windows PDF
@@ -112,7 +119,8 @@ treemap visualization of any folder — and it builds as a portable executable f
 - **Git awareness**: inside a repository the toolbar shows the active branch with ahead/behind totals taken
   from the `.git` folder. File cards are outlined green when the file is ahead of the main branch, amber when
   it is behind, and violet when both sides changed it; a small `+added −removed` badge summarizes the file's
-  recent commits.
+  recent commits. Untracked files carry a tiny orange `U`, and folders containing untracked files anywhere
+  below them (following Git's ignore rules) carry the same `U` in the corner.
 - **Repository markers**: a folder holding Git, Subversion or CVS metadata is labeled with a faint `.git` / `.svn` /
   `.cvs` stamp over its icon in the grid, and a tiny `git` / `svn` / `cvs` tag on the folder icon in list view.
   The folder's tab carries the same tag, and hovering the tab adds the repository's active branch on a second line.
@@ -196,7 +204,9 @@ treemap visualization of any folder — and it builds as a portable executable f
   any other audio track.
 - **Search** the current folder instantly, or recurse into subfolders with gitignore-aware walking. Which of
   the two the search box does is a setting (**Settings → Browsing → Search subfolders**); the scope button next
-  to the box flips the same switch, and the choice is remembered across sessions.
+  to the box flips the same switch, and the choice is remembered across sessions. Clicking the search box shows
+  up to eight recent searches: keep typing to filter the list, use `↑`/`↓` and `Enter` or click a row to apply
+  one, and press `Escape` to close the list before clearing the query. History is saved across restarts.
 - **Details column** in list view, filled per kind: play length for audio and video, pixel size for images,
   subfolder/file counts for folders and archives, and bounding-box dimensions for 3D models (`.obj`, `.stl`,
   `.ply`, `.3mf`, `.gltf`, `.glb`, `.off`). Values load lazily for visible rows only and are cached per file.
@@ -263,9 +273,9 @@ treemap visualization of any folder — and it builds as a portable executable f
   height, so paging between tabs or filtering never resizes it.
 - **Portable mode**: place `portable.txt` next to the executable and settings, session, and thumbnails are kept
   in a `data` folder beside it. On Windows the WebView2 profile moves there too.
-- **Session restore**: tabs (including the active one), bookmarks, recent folders, thumbnail size, panel state,
-  the playlist, and saved playlists persist across runs. **Settings → Reopen at last position and size** (on by
-  default) also restores the window where it was last moved, resized or maximized.
+- **Session restore**: tabs (including the active one), bookmarks, recent folders, search history, thumbnail
+  size, panel state, the playlist, and saved playlists persist across runs. **Settings → Reopen at last position
+  and size** (on by default) also restores the window where it was last moved, resized or maximized.
 
 ## Supported file types
 

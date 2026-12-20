@@ -73,15 +73,19 @@ export function gitStatsText(git) {
 
 export function gitTitle(entry, base) {
   const git = entry && entry.git;
-  if (!git) return '';
-  const ref = base || 'main';
   const parts = [];
-  if (git.state === 'ahead') parts.push(`ahead of ${ref}`);
-  else if (git.state === 'behind') parts.push(`behind ${ref}`);
-  else if (git.state === 'diverged') parts.push(`diverged from ${ref}`);
-  if (git.added || git.removed) {
-    const commits = Number(git.commits) || 0;
-    parts.push(`recent ${commits} commit${commits === 1 ? '' : 's'}: +${git.added} −${git.removed}`);
+  if (entry && entry.untracked) {
+    parts.push(entry.isDir ? 'contains untracked files' : 'untracked');
+  }
+  if (git) {
+    const ref = base || 'main';
+    if (git.state === 'ahead') parts.push(`ahead of ${ref}`);
+    else if (git.state === 'behind') parts.push(`behind ${ref}`);
+    else if (git.state === 'diverged') parts.push(`diverged from ${ref}`);
+    if (git.added || git.removed) {
+      const commits = Number(git.commits) || 0;
+      parts.push(`recent ${commits} commit${commits === 1 ? '' : 's'}: +${git.added} −${git.removed}`);
+    }
   }
   return parts.join(' · ');
 }

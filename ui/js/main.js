@@ -18,8 +18,9 @@ import {
   splitPath,
   isPathLike,
   debounce,
+  humanSize,
 } from './util.js';
-import { toast, showMenu, closeMenu, anyOverlayOpen } from './dialogs.js';
+import { toast, showMenu, closeMenu, anyOverlayOpen, confirmDialog } from './dialogs.js';
 import { completePath, looksLikePath } from './pathcomplete.js';
 import * as files from './files.js';
 import * as sidebar from './sidebar.js';
@@ -236,6 +237,7 @@ function syncSearchUi() {
   const scope = document.getElementById('search-scope');
   const tab = activeTab();
   if (!input) return;
+  closeSearchSuggest();
   const value = tab?.query || '';
   if (input.value !== value) input.value = value;
   const recursive = state.searchRecursive;
@@ -251,6 +253,76 @@ function syncSearchUi() {
       : 'Searching this folder only — click to include subfolders';
     scope.setAttribute('aria-pressed', recursive ? 'true' : 'false');
   }
+}
+
+const SEARCH_HISTORY_LIMIT = 8;
+let searchSuggestItems = [];
+let searchSuggestIndex = -1;
+
+function rememberSearch(query) {
+  const value = String(query || '').trim().slice(0, 200);
+  if (!value) return;
+  const lower = value.toLowerCase();
+  state.searchHistory = [value, ...state.searchHistory.filter((item) => item.toLowerCase() !== lower)].slice(
+    0,
+    SEARCH_HISTORY_LIMIT
+  );
+  scheduleSave();
+}
+
+function closeSearchSuggest() {
+  searchSuggestIndex = -1;
+  const box = document.getElementById('search-suggest');
+  if (box) box.hidden = true;
+  document.getElementById('search-input')?.setAttribute('aria-expanded', 'false');
+}
+
+function renderSearchSuggest() {
+  const input = document.getElementById('search-input');
+  const box = document.getElementById('search-suggest');
+  if (!input || !box) return;
+  const value = input.value.trim().toLowerCase();
+  searchSuggestItems = state.searchHistory
+    .filter((item) => !value || item.toLowerCase().includes(value))
+    .slice(0, SEARCH_HISTORY_LIMIT);
+  if (searchSuggestIndex >= searchSuggestItems.length) searchSuggestIndex = -1;
+  if (!searchSuggestItems.length) {
+    closeSearchSuggest();
+    return;
+  }
+  box.innerHTML = searchSuggestItems
+    .map(
+      (item, index) => `
+      <button class="search-suggest-item${index === searchSuggestIndex ? ' active' : ''}" type="button" tabindex="-1" role="option" aria-selected="${index === searchSuggestIndex}" data-suggest="${index}">
+        ${icon('clock', 12)}<span>${esc(item)}</span>
+      </button>`
+    )
+    .join('');
+  box.hidden = false;
+  input.setAttribute('aria-expanded', 'true');
+}
+
+function applySearchSuggestion(index) {
+  const value = searchSuggestItems[index];
+  const input = document.getElementById('search-input');
+  if (!value || !input) return;
+  input.value = value;
+  closeSearchSuggest();
+  onSearchInput();
+  rememberSearch(value);
+  input.focus();
+  input.setSelectionRange(value.length, value.length);
+}
+
+function stepSearchSuggestion(delta) {
+  if (!searchSuggestItems.length) return false;
+  if (searchSuggestIndex === -1) {
+    searchSuggestIndex = delta > 0 ? 0 : searchSuggestItems.length - 1;
+  } else {
+    searchSuggestIndex = (searchSuggestIndex + delta + searchSuggestItems.length) % searchSuggestItems.length;
+  }
+  renderSearchSuggest();
+  return true;
 }
 
 function refreshShortcutHints() {
@@ -445,6 +517,44 @@ async function refreshPlaces() {
     console.warn('Could not refresh drives', error);
   } finally {
     placesRefreshing = false;
+  }
+}
+
+async function openRecycleBin() {
+  try {
+    await api.openRecycleBin();
+  } catch (error) {
+    toast(String(error), { type: 'error' });
+  }
+}
+
+async function emptyRecycleBin() {
+  const platform = state.app ? state.app.platform : 'windows';
+  const before = state.recycleBin?.count || 0;
+  const size = state.recycleBin?.size || 0;
+  const name = state.recycleBin?.name || (platform === 'linux' ? 'Trash' : 'Recycle Bin');
+  if (platform === 'linux' && (before > 0 || !state.recycleBin)) {
+    // gio deletes permanently; unlike Windows there is no native confirm.
+    const confirmed = await confirmDialog({
+      title: `Empty ${name}?`,
+      message: state.recycleBin
+        ? `Permanently delete ${before} item${before === 1 ? '' : 's'} from the ${name}?`
+        : `Permanently delete everything in the ${name}?`,
+      detail: size > 0 ? `${humanSize(size)} will be freed. This cannot be undone.` : 'This cannot be undone.',
+      confirmLabel: `Empty ${name}`,
+      danger: true,
+    });
+    if (!confirmed) return;
+  }
+  try {
+    await api.emptyRecycleBin();
+  } catch (error) {
+    toast(String(error), { type: 'error' });
+    return;
+  }
+  await sidebar.refreshRecycleBin();
+  if (before > 0 && (state.recycleBin?.count || 0) === 0) {
+    toast(`${name} emptied`, { type: 'success', icon: 'trash' });
   }
 }
 
@@ -1632,20 +1742,47 @@ function bindStaticEvents() {
   });
 
   const searchInput = document.getElementById('search-input');
-  searchInput?.addEventListener('input', onSearchInput);
+  searchInput?.addEventListener('input', () => {
+    searchSuggestIndex = -1;
+    onSearchInput();
+    renderSearchSuggest();
+  });
+  searchInput?.addEventListener('focus', renderSearchSuggest);
+  searchInput?.addEventListener('click', renderSearchSuggest);
+  searchInput?.addEventListener('blur', closeSearchSuggest);
+  document.getElementById('searchbox')?.addEventListener('click', (event) => {
+    if (event.target.closest('#search-scope')) return;
+    searchInput?.focus();
+  });
+  document.getElementById('search-suggest')?.addEventListener('mousedown', (event) => {
+    const item = event.target.closest('[data-suggest]');
+    if (!item) return;
+    event.preventDefault();
+    applySearchSuggestion(Number(item.dataset.suggest));
+  });
   searchInput?.addEventListener('keydown', (event) => {
+    const suggestOpen = !document.getElementById('search-suggest')?.hidden;
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
+      if (suggestOpen) {
+        closeSearchSuggest();
+        return;
+      }
       clearQuery();
       searchInput.blur();
     } else if (event.key === 'Enter') {
       event.preventDefault();
+      if (suggestOpen && searchSuggestIndex >= 0) {
+        applySearchSuggestion(searchSuggestIndex);
+        return;
+      }
       const typed = searchInput.value.trim();
       if (!state.searchWildcards && !state.searchRegex && looksLikePath(typed)) {
         openTypedPath(typed);
         return;
       }
+      rememberSearch(typed);
       if (state.searchRecursive) runSearchNow();
       else {
         const first = state.visibleEntries[0];
@@ -1662,12 +1799,19 @@ function bindStaticEvents() {
           searchInput.value = next;
           searchInput.setSelectionRange(next.length, next.length);
           onSearchInput();
+          renderSearchSuggest();
         })
         .catch(() => {});
     } else if (event.key === 'ArrowDown') {
+      if (suggestOpen && stepSearchSuggestion(1)) {
+        event.preventDefault();
+        return;
+      }
       event.preventDefault();
       searchInput.blur();
       files.moveFocusByDirection('down');
+    } else if (event.key === 'ArrowUp' && suggestOpen && stepSearchSuggestion(-1)) {
+      event.preventDefault();
     }
   });
   document.getElementById('search-scope')?.addEventListener('click', toggleSearchScope);
@@ -1705,7 +1849,13 @@ function bindStaticEvents() {
   window.addEventListener('contextmenu', paletteContextMenu, true);
   window.addEventListener('contextmenu', suppressNativeMenuKey, true);
   window.addEventListener('beforeunload', () => saveSessionNow());
-  window.addEventListener('focus', refreshPlaces);
+  window.addEventListener('focus', () => {
+    refreshPlaces();
+    sidebar.refreshRecycleBin();
+  });
+  setInterval(() => {
+    if (document.hasFocus()) sidebar.refreshRecycleBin();
+  }, 30000);
 }
 
 function assignBridge() {
@@ -1741,6 +1891,9 @@ function assignBridge() {
       loadNetwork().catch(() => {});
       loadCrossDevice().catch(() => {});
     },
+    openRecycleBin,
+    emptyRecycleBin,
+    refreshRecycleBin: sidebar.refreshRecycleBin,
     openSettings,
     openPalette,
     resetFilters,
@@ -1803,6 +1956,7 @@ async function boot() {
   }
   await listen('drives:changed', refreshPlaces).catch(() => {});
   await refreshPlaces();
+  sidebar.refreshRecycleBin();
 
   await loadSession();
   assignBridge();

@@ -1,11 +1,12 @@
 # Devlog
 
 A chronological record of how Alt File Explorer was built, from an empty repository on 2026-11-03 to the
-current tree. It is reconstructed from the session export kept in `untracked/` (214 requests), the git history
-and the published GitHub release notes; every milestone below corresponds to a real commit or release.
+current tree. It is reconstructed from the session export kept in `untracked/` (214 requests), later session
+transcripts, the git history and the published GitHub release notes; every milestone below corresponds to a real
+commit or release.
 
-**Shape of the project so far:** 214 user requests, 48 commits, 38 tags (`preview`, `v0.1.0`, `v0.2.0`–`v0.2.35`)
-and 37 published releases (including the `preview` pre-release) in five weeks. Development runs in request
+**Shape of the project so far:** 222 user requests, 50 commits, 39 tags (`preview`, `v0.1.0`, `v0.2.0`–`v0.2.36`)
+and 38 published releases (including the `preview` pre-release) in seven weeks. Development runs in request
 batches: a feature request or a group of related refinements, then "commit, push, tag, release", which produces
 one broad commit, one annotated tag and one release — carrying five platform assets since `v0.2.8`.
 
@@ -334,6 +335,32 @@ the active queue above, finished entries in a **Completed** list below, separate
 fraction is persisted as `queueSplit` in the session, plus a **Clear List** button that empties the finished side
 after an *Are you sure?* confirmation.
 
+## 19. Recycle Bin, search history and recursive untracked markers (v0.2.36, Dec 20)
+
+`v0.2.36` landed three feature batches that had accumulated uncommitted after `v0.2.35`. The first added a
+**Recycle Bin** row at the bottom of *This PC* on Windows with its item count and size, refreshed at boot, on
+focus, after in-app deletes and every 30 seconds while the window has focus; right-clicking offers **Open**
+(Explorer's `shell:RecycleBinFolder`) and **Empty** (`SHEmptyRecycleBinW`, keeping the shell's own confirmation).
+A follow-up mirrored it on Linux as the desktop's **Trash**: usage walks `$XDG_DATA_HOME/Trash/files`, the name is
+polled through `gio info` with a locale fallback (*Rubbish Bin* on `en_GB`, otherwise *Trash*), Open uses
+`xdg-open`/`gio open trash:///`, and Empty runs `gio trash --empty` with a local purge fallback after an app
+confirmation. Both platforms gained a persisted **Hide** setting (`state.hideRecycleBin`) and the backend commands
+in [fsops.rs](../src-tauri/src/fsops.rs) are `recycle_bin_info`, `recycle_bin_open` and `empty_recycle_bin`.
+
+The second batch gave the toolbar search box a history: clicking or focusing `#search-input` opens
+`#search-suggest` with up to eight recent queries from `state.searchHistory`, filtered as you type, applied by
+click or `Enter`, stepped with wrapping `↑`/`↓`, and closed on the first `Escape` before a second clears the query.
+Queries are recorded only when committed (`rememberSearch`), deduplicated case-insensitively and persisted in the
+session.
+
+The third batch extended git awareness to untracked files. Inside a repository, [gitinfo.rs](../src-tauri/src/gitinfo.rs)
+now runs `git status --porcelain=v1 -z --untracked-files=all --ignored=no --no-renames` scoped to the listed
+folder, so `.gitignore`, nested ignore files, `.git/info/exclude` and global excludes decide what is untracked.
+The NUL-delimited parser collects untracked file paths plus every ancestor directory, cached with the folder's Git
+metadata; `Entry.untracked` marks files in the first set and folders in the second. After the initial icon idea,
+the user suggested a tiny orange `U`, which became the final rendering: a bare orange `U` on grid folder tiles,
+card thumbnails and list rows, with distinct *Untracked* and *Contains untracked files* tooltips.
+
 ## Recurring patterns
 
 
@@ -583,6 +610,14 @@ Each row is one user request in the session export; `#` is its position.
 | 212 | v0.2.35 | Right-click a series of audio or video files (or a folder of them) and concatenate them in a drag-ordered dialog with format and quality options |
 | 213 | v0.2.35 | Show completed operations in a bottom list with a remembered draggable divider and a confirmed Clear List button |
 | 214 | v0.2.35 | Commit, push, tag, release |
+| 215 | v0.2.36 | Show the Recycle Bin under This PC with its contents size and Open/Empty context menu |
+| 216 | v0.2.36 | Poll the Recycle Bin size every 30 seconds while the window is focused |
+| 217 | v0.2.36 | Add a Hide Recycling Bin setting on Windows |
+| 218 | v0.2.36 | Poll the Linux Trash name (Trash/Rubbish Bin/Wastebasket) and mirror the Recycle Bin features |
+| 219 | v0.2.36 | Search box shows an autocomplete of recent searches on click, or lets you type a new query |
+| 220 | v0.2.36 | Mark folders containing untracked files and untracked files themselves recursively using Git ignore rules |
+| 221 | v0.2.36 | Use a tiny orange U for untracked markers |
+| 222 | v0.2.36 | Commit, push, tag, release |
 
 ## See also
 
