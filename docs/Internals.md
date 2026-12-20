@@ -159,7 +159,10 @@ Thumbnails are converted to RGB and encoded as JPEG at quality 84, except ISO au
 - **Images** are shown at natural size with dimensions. GIFs switch between the still thumbnail and the animated
   original (through the `media` protocol) on hover.
 - **Audio** is decoded by the WebView; [waveform.js](../ui/js/waveform.js) streams peaks and draws the waveform.
-  Clicking it seeks. The same waveform module feeds the player bar.
+  Clicking it seeks. The same waveform module feeds the player bar. Files over the 48 MB waveform budget are
+  flagged `note: 'large'`; [preview.js](../ui/js/preview.js) keeps the placeholder peaks when idle and, while
+  that file is playing, draws a live spectrum from `readSoundSpectrum`/`readSoundWaveform` in the inline
+  `.audio-wave` canvas, restoring the placeholder and its note when playback pauses or stops.
 - **Video** uses a poster plus an inline `<video>`; preview and player bar stay in sync for the same file, and the
   timeline scrubs on hover. For audio and video previews the action row's **Play** button follows the same
   `onPlayback` snapshot: **Stop** while the file is the playing queue item (it calls the player's `stopPlayback`,
@@ -171,13 +174,26 @@ Thumbnails are converted to RGB and encoded as JPEG at quality 84, except ISO au
   player, and rendered as a pattern grid. [tracker-export.js](../ui/js/tracker-export.js) encodes single samples
   to WAV, FLAC or OGG Vorbis (the Vorbis encoder is the vendored `wasm-media-encoders` build in `ui/vendor/`).
 - **Audio-reactive grid**: while audio plays, [player.js](../ui/js/player.js) taps the engine through three
-  filtered time-domain analysers that share a zero-gain sink: a 170 Hz low-pass for bass, cascaded 240–2200 Hz
-  band passes for mids and a 3000 Hz high-pass for treble. Bass RMS is smoothed against an adaptive baseline
-  with a rising-edge gate and drives `--beat`; mid energy advances a hue phase that feeds `--beat-rgb` (the
-  theme hue plus that phase, easing back when mids stop); treble transients drive `--treble` and
-  `--spark-angle`. [app.css](../ui/app.css) uses them for the grid thumbnail pulse, sliding pulse color and
-  conic-gradient rim sparkle; all variables clear when playback stops, pauses or mutes, and reduced motion hides
-  the effects.
+  configurable band chains that share a zero-gain sink. Each chain runs two cascaded high-pass and two
+  cascaded low-pass biquads (Q 0.7) into its own time-domain analyser (fft sizes 2048, 1024 and 256 for bass,
+  mids and treble). Defaults are bass 20–170 Hz, mids 240–2200 Hz and treble 3000–20000 Hz, stored as
+  `state.soundBands` and retuned live by `applySoundBandSettings`. Bass RMS is smoothed against an adaptive
+  baseline with a rising-edge gate and drives `--beat`; mid energy advances a hue phase that feeds `--beat-rgb`
+  (the theme hue plus that phase, easing back when mids stop); treble transients drive `--treble` and advance
+  `--spark-angle`, with `state.glintSpeed` (10–200%) scaling the travel rate. `state.playingScope` and
+  `playingScopeOpacity` toggle and fade the playing card's scope (`--audio-scope-opacity`);
+  `state.uiSoundReactions` and `uiSoundStrength` gate and scale the interface reactions
+  (`--audio-ui-strength`). `state.suppressFilmReactions` clears the interface reaction loop while a video is
+  the playing item without changing the CSS strengths, so audio reacts normally afterwards.
+  `readSoundSpectrum` samples the full analyser across 20 Hz–20 kHz in log steps for the Settings band editor.
+  [app.css](../ui/app.css) uses the variables for the grid thumbnail pulse, sliding pulse color and
+  conic-gradient rim sparkle; all variables clear when playback stops, pauses or mutes, and reduced motion
+  hides the effects.
+- **Playing track location**: the playing filename in the player bar is a button (`locatePlayingTrack` in
+  [player.js](../ui/js/player.js)) that calls `app.revealPath`, backed by `files.revealPath` through the bridge
+  in [main.js](../ui/js/main.js). `state.trackLocationTab` opens the file's folder in a new tab by default
+  (`'new'`) or reuses the active tab (`'active'`) before selecting the file; it is exposed under
+  **Settings → Playback → Playing track opens in**.
 - **Models** stream packed triangle corners from `mesh_geometry` into the WebGL viewer in
   [model.js](../ui/js/model.js), which rotates slowly unless **Rotate 3D models** is off.
 - **HTML/Markdown** cards are not part of the preview pane: [pages.js](../ui/js/pages.js) mounts a sandboxed
@@ -323,10 +339,27 @@ destroyed.
 crash cannot leave a half-written file. The single file holds the whole snapshot built by `captureSession` in
 [state.js](../ui/js/state.js): keybindings, tabs, bookmarks, recent folders, hidden devices, playback and playlist
 state, preview preferences, search history, the recycle-bin hide toggle, the legacy-format toggle, the
-reopen-window toggle and the last window bounds.
+reopen-window toggle, the last window bounds, the playing-track tab preference, and the Audiovisuals settings
+(scope toggle/opacity, interface reactions toggle/strength, film suppression, glint speed and `soundBands`).
 Saving is debounced and best-effort; a failed save never interrupts browsing. `settings.rs` also contains the
 startup restore: bounds outside 320–20000 px are ignored, a position that no longer overlaps any monitor is
 replaced by centering, and maximize is applied last.
+
+## Settings and What's New
+
+[settings.js](../ui/js/settings.js) builds the tabbed Settings dialog (General and Keyboard shortcuts) with live
+search filtering. The Settings and What's New modals share a fixed maximal `calc(100vh - 70px)` height with a
+flexed scrolling body, so their footer buttons stay in place as content or pages change. The Audiovisuals band
+editor draws bass, mids and treble on one 20 Hz–20 kHz log axis; each `.band-range` moves the whole band on a
+center drag while `.band-handle` edges resize it, with keyboard support, a minimum width ratio of 1.5, snapped
+frequencies and **Reset** to defaults. While audio plays, ~33 ms animation frames draw per-lane spectrum
+canvases from `readSoundSpectrum` (brighter inside the selected range), smooth the in-range level into
+`--band-level` and pulse the band fill; the loop stops when playback pauses, the dialog closes or reduced
+motion is requested.
+
+What's New groups `RELEASE_NOTES` by date into `RELEASE_DIGESTS`; each page is a daily digest containing every
+version shipped on that date. **Newer** and **Older** step between days, and the modal's fixed height keeps
+those buttons from moving between pages.
 
 [export.rs](../src-tauri/src/export.rs) writes the two user-chosen outputs: validated PNG bytes for treemap
 exports and arbitrary base64 bytes for tracker sample exports.
@@ -339,6 +372,7 @@ Data locations are documented in the README under **Transparent Footprint**.
 | --- | --- |
 | [main.js](../ui/js/main.js) | Bootstrap, tab/navigation model (including pointer-drag tab reordering and per-tab view stashing), command dispatch, keyboard routing, overlays |
 | [state.js](../ui/js/state.js) | Global state, settings/session load and debounced save |
+| [settings.js](../ui/js/settings.js) | Settings dialog, Audiovisuals band editor, daily-digest What's New |
 | [api.js](../ui/js/api.js) | Command wrappers, protocol URL builders, event listening |
 | [files.js](../ui/js/files.js) | Grid/list rendering, incremental patching, view stash, selection, focus, drag out, thumbnail scheduling, card tiles |
 | [preview.js](../ui/js/preview.js) | Preview pane, metadata, text/media panels |

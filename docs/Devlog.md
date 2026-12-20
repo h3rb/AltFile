@@ -5,8 +5,8 @@ current tree. It is reconstructed from the session export kept in `untracked/` (
 transcripts, the git history and the published GitHub release notes; every milestone below corresponds to a real
 commit or release.
 
-**Shape of the project so far:** 227 user requests, 52 commits, 40 tags (`preview`, `v0.1.0`, `v0.2.0`–`v0.2.37`)
-and 39 published releases (including the `preview` pre-release) in seven weeks. Development runs in request
+**Shape of the project so far:** 239 user requests, 54 commits, 41 tags (`preview`, `v0.1.0`, `v0.2.0`–`v0.2.38`)
+and 40 published releases (including the `preview` pre-release) in seven weeks. Development runs in request
 batches: a feature request or a group of related refinements, then "commit, push, tag, release", which produces
 one broad commit, one annotated tag and one release — carrying five platform assets since `v0.2.8`.
 
@@ -54,6 +54,7 @@ one broad commit, one annotated tag and one release — carrying five platform a
 | `v0.2.35` | 2026-12-07 | `669e203` | Media concatenation and the completed-operations list |
 | `v0.2.36` | 2026-12-20 | `c7475fa` | Recycle Bin/Trash row, search history, recursive untracked markers |
 | `v0.2.37` | 2026-12-20 | `fc78cb1` | Instant tab switching, three-band audio-reactive grid |
+| `v0.2.38` | 2026-12-20 | `PENDING` | Audiovisuals settings, live band spectrum, What's New daily digest |
 
 ## 1. Genesis: an empty folder to v0.1.0 (Nov 3–4)
 
@@ -388,6 +389,39 @@ around the theme hue and easing back when mids stop. Treble transients set `--tr
 `--spark-angle`, driving conic-gradient glints around grid card rims in [app.css](../ui/app.css). All audio
 variables and derived state clear when playback stops, pauses or mutes, and reduced motion hides both effects.
 
+## 21. Audiovisual settings, live band spectrum, and the What's New digest (v0.2.38, Dec 20)
+
+`v0.2.38` gathered the refinements requested right after `v0.2.37`. **What's New** became a daily digest:
+[settings.js](../ui/js/settings.js) groups `RELEASE_NOTES` by date into `RELEASE_DIGESTS`, so every version
+shipped on the same day appears together in one page and **Newer**/**Older** step by day. The dialog adopted
+the Settings modal's fixed maximal height (`calc(100vh - 70px)` with a flexed scrolling body in
+[app.css](../ui/app.css)), keeping the footer buttons in one place on every page.
+
+The player bar's playing filename became a button. `locatePlayingTrack` in
+[player.js](../ui/js/player.js) opens the item's folder and selects it through `app.revealPath`, mirrored to
+`files.revealPath` in [main.js](../ui/js/main.js). A new **Settings → Playback → Playing track opens in**
+choice stores `state.trackLocationTab`, defaulting to a new tab and optionally reusing the active tab.
+
+The **Sound Visuals** group was renamed **Audiovisuals** and expanded. Settings in
+[state.js](../ui/js/state.js) and handlers in [settings.js](../ui/js/settings.js) now independently control the
+playing card scope (on/off and opacity) and interface sound reactions (on/off and strength), add **Suppress
+reactions during films** (keep the interface still while a video plays, without affecting audio files), and a
+**Glint speed** slider (10–200%) that scales the treble sparkle travel rate in the player tick. The band
+analysers in [player.js](../ui/js/player.js) became three configurable chains of two cascaded high-pass and
+two cascaded low-pass biquads feeding their own time-domain analysers; **Frequency bands** in Settings draws
+all three on a shared 20 Hz–20 kHz log axis. Edges resize a band, dragging the middle moves it while keeping
+its width, keyboard controls edit either, and **Reset** restores default ranges (bass 20–170 Hz, mids
+240–2200 Hz, treble 3000–20000 Hz). While audio plays, `readSoundSpectrum` feeds per-lane canvases behind the
+sliders: the captured range is highlighted, its average/peak level drives a pulsing fill (`--band-level`), and
+the animation stops when playback pauses, the dialog closes or reduced motion is preferred. All of these
+preferences persist in the session.
+
+A follow-up asked that files too large for an inline preview waveform show a spectrum analyzer there while
+playing. `readSoundWaveform` joined `readSoundSpectrum` in [player.js](../ui/js/player.js); when
+`loadWave` returns `note: 'large'`, [preview.js](../ui/js/preview.js) now hides the placeholder message during
+playback and animates the inline `.audio-wave` canvas with log-spaced bars and an oscilloscope trace, restoring
+the placeholder peaks and note when paused or stopped.
+
 ## Recurring patterns
 
 
@@ -650,6 +684,18 @@ Each row is one user request in the session export; `#` is its position.
 | 225 | v0.2.37 | Make the audio pulse respond more strongly to bass drums |
 | 226 | v0.2.37 | Slide the pulse color with mid tones and sparkle grid icon rims on treble |
 | 227 | v0.2.37 | Commit, push, tag, release |
+| 228 | v0.2.38 | Clicking the playing track's filename should navigate to its folder; choose active tab or new tab (default) |
+| 229 | v0.2.38 | What's New should be a daily digest showing every version from the same day |
+| 230 | v0.2.38 | Add settings to adjust and disable sound playing visuals on the played item and the general UI |
+| 231 | v0.2.38 | Select and change the range of the frequency bands the sound visuals react to in one Settings widget |
+| 232 | v0.2.38 | Drag a band's center to move it; show a live waveform behind the slider while music plays |
+| 233 | v0.2.38 | Pulse the fill of the frequency bands in tune to the waveform |
+| 234 | v0.2.38 | Rename "Sound Visuals" to "Audiovisuals" |
+| 235 | v0.2.38 | Add an option to Settings > Audiovisuals that suppresses UI reactivity during films |
+| 236 | v0.2.38 | Keep What's New the same vertical size so the Newer/Older buttons stay in one spot |
+| 237 | v0.2.38 | Add a "Glint speed" setting to the audiovisual settings |
+| 238 | v0.2.38 | Commit, push, tag, release |
+| 239 | v0.2.38 | When a file is too large for the inline waveform, show the spectrum analyzer there while it is playing |
 
 ## See also
 

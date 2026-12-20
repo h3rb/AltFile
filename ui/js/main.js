@@ -1950,6 +1950,7 @@ function assignBridge() {
     togglePreview,
     setSearchRecursive,
     setSearchPatterns,
+    revealPath: files.revealPath,
     refreshShortcutHints,
     newFolder: ops.newFolder,
     rename: ops.renameEntry,

@@ -1,11 +1,11 @@
 import { api } from './api.js';
-import { state, activeTab, app, scheduleSave, snapNestedShare, NESTED_SHARE_OPTIONS } from './state.js';
+import { state, activeTab, app, scheduleSave, snapNestedShare, NESTED_SHARE_OPTIONS, SOUND_BAND_MIN, SOUND_BAND_MAX, SOUND_BAND_KEYS, SOUND_BAND_MIN_RATIO, DEFAULT_SOUND_BANDS, snapSoundFrequency, normalizeSoundBands } from './state.js';
 import { openModal, confirmDialog, toast } from './dialogs.js';
 import { icon } from './icons.js';
 import { applyThemeHue, esc, humanSize, humanCount, clamp, debounce } from './util.js';
 import { refreshFiles, renderFiles, setFilter } from './files.js';
 import { setModelSpin } from './model.js';
-import { setLoop, setActiveSoundFont, soundfontLabel } from './player.js';
+import { setLoop, setActiveSoundFont, soundfontLabel, applySoundVisualSettings, applySoundBandSettings, readSoundSpectrum, onPlayback } from './player.js';
 import { renderViz, refreshViz } from './viz.js';
 import { checkForUpdates, installUpdate, onUpdate, updateInfo } from './updates.js';
 import { captureWindowBounds } from './winbounds.js';
@@ -22,9 +22,403 @@ const NESTED_SHARE_LABELS = {
   50: 'Only the largest folders',
 };
 
+const SOUND_BAND_META = {
+  bass: { label: 'Bass' },
+  mid: { label: 'Mids' },
+  treble: { label: 'Treble' },
+};
+const SOUND_BAND_TICKS = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
+
+function bandPercent(freq) {
+  return (Math.log(freq / SOUND_BAND_MIN) / Math.log(SOUND_BAND_MAX / SOUND_BAND_MIN)) * 100;
+}
+
+function trimBandNumber(value) {
+  return value.toFixed(2).replace(/\.?0+$/, '');
+}
+
+function formatBandFreq(freq) {
+  if (freq >= 1000) return `${trimBandNumber(freq / 1000)} kHz`;
+  return `${Math.round(freq)} Hz`;
+}
+
+function formatBandRange(range) {
+  if (range.high < 1000) return `${range.low}–${range.high} Hz`;
+  if (range.low >= 1000) return `${trimBandNumber(range.low / 1000)}–${trimBandNumber(range.high / 1000)} kHz`;
+  return `${range.low} Hz – ${trimBandNumber(range.high / 1000)} kHz`;
+}
+
+function soundBandsAreDefault() {
+  return SOUND_BAND_KEYS.every((key) => {
+    const range = state.soundBands[key];
+    const fallback = DEFAULT_SOUND_BANDS[key];
+    return range.low === fallback.low && range.high === fallback.high;
+  });
+}
+
+const SOUND_BAND_COLORS = {
+  mid: '124, 156, 255',
+  treble: '251, 191, 36',
+};
+const SOUND_BAND_SPECTRUM_BARS = 96;
+
+function prefersReducedMotion() {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+}
+
+function bandEditorHtml() {
+  const disabled = state.uiSoundReactions ? '' : ' disabled';
+  const lanes = SOUND_BAND_KEYS.map((key) => {
+    const range = state.soundBands[key];
+    const meta = SOUND_BAND_META[key];
+    const lowPct = bandPercent(range.low);
+    const highPct = bandPercent(range.high);
+    const handle = (edge, freq, pct) => `<button type="button" class="band-handle ${edge}" data-band="${key}" data-edge="${edge}" role="slider" aria-orientation="horizontal" aria-label="${meta.label} ${edge} frequency" aria-valuemin="${SOUND_BAND_MIN}" aria-valuemax="${SOUND_BAND_MAX}" aria-valuenow="${freq}" aria-valuetext="${formatBandFreq(freq)}" style="left:${pct.toFixed(2)}%"${disabled}></button>`;
+    return `
+      <div class="band-lane" data-band="${key}">
+        <span class="band-name">${meta.label}</span>
+        <div class="band-track">
+          <canvas class="band-spectrum" aria-hidden="true"></canvas>
+          <button type="button" class="band-range" data-band="${key}" aria-label="Move ${meta.label} band" title="Drag to move the band" style="left:${lowPct.toFixed(2)}%;width:${(highPct - lowPct).toFixed(2)}%"${disabled}></button>
+          ${handle('low', range.low, lowPct)}
+          ${handle('high', range.high, highPct)}
+        </div>
+        <span class="band-readout">${formatBandRange(range)}</span>
+      </div>`;
+  }).join('');
+  const ticks = SOUND_BAND_TICKS.map((freq) => {
+    const label = freq >= 1000 ? `${freq / 1000}k` : String(freq);
+    return `<span class="band-tick" style="left:${bandPercent(freq).toFixed(2)}%">${label}</span>`;
+  }).join('');
+  return `<div class="band-editor${state.uiSoundReactions ? '' : ' disabled'}" id="settings-band-editor" aria-label="Reaction frequency bands">
+      <div class="band-lanes">${lanes}</div>
+      <div class="band-axis" aria-hidden="true"><span class="band-axis-line"></span>${ticks}</div>
+    </div>`;
+}
+
+function initBandEditor(body) {
+  const editor = body.querySelector('#settings-band-editor');
+  if (!editor) return null;
+  const reset = body.querySelector('#settings-band-reset');
+  const lanes = new Map([...editor.querySelectorAll('.band-lane')].map((lane) => [lane.dataset.band, lane]));
+
+  const paint = () => {
+    for (const [band, lane] of lanes) {
+      const range = state.soundBands[band];
+      const lowPct = bandPercent(range.low);
+      const highPct = bandPercent(range.high);
+      const rangeEl = lane.querySelector('.band-range');
+      if (rangeEl) {
+        rangeEl.style.left = `${lowPct.toFixed(2)}%`;
+        rangeEl.style.width = `${(highPct - lowPct).toFixed(2)}%`;
+      }
+      const lowHandle = lane.querySelector('.band-handle.low');
+      const highHandle = lane.querySelector('.band-handle.high');
+      if (lowHandle) {
+        lowHandle.style.left = `${lowPct.toFixed(2)}%`;
+        lowHandle.setAttribute('aria-valuenow', String(range.low));
+        lowHandle.setAttribute('aria-valuetext', formatBandFreq(range.low));
+      }
+      if (highHandle) {
+        highHandle.style.left = `${highPct.toFixed(2)}%`;
+        highHandle.setAttribute('aria-valuenow', String(range.high));
+        highHandle.setAttribute('aria-valuetext', formatBandFreq(range.high));
+      }
+      const readout = lane.querySelector('.band-readout');
+      if (readout) readout.textContent = formatBandRange(range);
+    }
+    if (reset) reset.hidden = soundBandsAreDefault();
+  };
+
+  const applyRange = (band, low, high) => {
+    const range = state.soundBands[band];
+    let nextLow = clamp(snapSoundFrequency(low), SOUND_BAND_MIN, SOUND_BAND_MAX);
+    let nextHigh = clamp(snapSoundFrequency(high), SOUND_BAND_MIN, SOUND_BAND_MAX);
+    if (nextHigh < nextLow * SOUND_BAND_MIN_RATIO) {
+      nextHigh = Math.min(SOUND_BAND_MAX, Math.ceil(nextLow * SOUND_BAND_MIN_RATIO));
+      if (nextHigh < nextLow * SOUND_BAND_MIN_RATIO) {
+        nextLow = Math.max(SOUND_BAND_MIN, Math.floor(nextHigh / SOUND_BAND_MIN_RATIO));
+      }
+    }
+    if (nextLow === range.low && nextHigh === range.high) return false;
+    range.low = nextLow;
+    range.high = nextHigh;
+    return true;
+  };
+
+  const setEdge = (band, edge, freq) => {
+    const range = state.soundBands[band];
+    let next = snapSoundFrequency(freq);
+    if (edge === 'low') {
+      next = Math.min(next, Math.floor(range.high / SOUND_BAND_MIN_RATIO));
+    } else {
+      next = Math.max(next, Math.ceil(range.low * SOUND_BAND_MIN_RATIO));
+    }
+    next = clamp(next, SOUND_BAND_MIN, SOUND_BAND_MAX);
+    if (next === range[edge]) return false;
+    range[edge] = next;
+    return true;
+  };
+
+  const shiftBand = (band, low, ratio) => {
+    let nextLow = low;
+    if (nextLow < SOUND_BAND_MIN) nextLow = SOUND_BAND_MIN;
+    if (nextLow * ratio > SOUND_BAND_MAX) nextLow = SOUND_BAND_MAX / ratio;
+    return applyRange(band, nextLow, nextLow * ratio);
+  };
+
+  const commit = () => {
+    paint();
+    applySoundBandSettings();
+    scheduleSave();
+  };
+
+  let drag = null;
+  const freqFromX = (track, clientX) => {
+    const rect = track.getBoundingClientRect();
+    const t = clamp((clientX - rect.left) / Math.max(1, rect.width), 0, 1);
+    return SOUND_BAND_MIN * Math.pow(SOUND_BAND_MAX / SOUND_BAND_MIN, t);
+  };
+  const onMove = (event) => {
+    if (!drag) return;
+    const track = lanes.get(drag.band)?.querySelector('.band-track');
+    if (!track) return;
+    let changed = false;
+    if (drag.kind === 'move') {
+      const rect = track.getBoundingClientRect();
+      const t = (event.clientX - drag.startX) / Math.max(1, rect.width);
+      const factor = Math.pow(SOUND_BAND_MAX / SOUND_BAND_MIN, t);
+      changed = shiftBand(drag.band, drag.startLow * factor, drag.ratio);
+    } else {
+      changed = setEdge(drag.band, drag.edge, freqFromX(track, event.clientX - drag.offset));
+    }
+    if (changed) commit();
+  };
+  const onUp = () => {
+    if (!drag) return;
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    lanes.get(drag.band)?.classList.remove('active');
+    drag.control.classList.remove('dragging');
+    drag = null;
+    editor.classList.remove('dragging');
+  };
+
+  editor.addEventListener('pointerdown', (event) => {
+    const handle = event.target.closest('.band-handle');
+    const rangeEl = handle ? null : event.target.closest('.band-range');
+    const control = handle || rangeEl;
+    if (!control || control.disabled) return;
+    event.preventDefault();
+    const band = control.dataset.band;
+    const lane = lanes.get(band);
+    const track = lane?.querySelector('.band-track');
+    if (!lane || !track) return;
+    const rect = track.getBoundingClientRect();
+    if (handle) {
+      const edge = handle.dataset.edge;
+      const handleX = rect.left + (bandPercent(state.soundBands[band][edge]) / 100) * rect.width;
+      drag = { kind: 'edge', band, edge, control, offset: event.clientX - handleX };
+    } else {
+      const range = state.soundBands[band];
+      drag = {
+        kind: 'move',
+        band,
+        control,
+        startX: event.clientX,
+        startLow: range.low,
+        ratio: range.high / range.low,
+      };
+    }
+    lane.classList.add('active');
+    control.classList.add('dragging');
+    editor.classList.add('dragging');
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  });
+
+  editor.addEventListener('keydown', (event) => {
+    const handle = event.target.closest('.band-handle');
+    const rangeEl = handle ? null : event.target.closest('.band-range');
+    const control = handle || rangeEl;
+    if (!control || control.disabled) return;
+    const band = control.dataset.band;
+    const step = event.shiftKey ? 1.3 : 1.1;
+    let changed = false;
+    if (handle) {
+      const edge = handle.dataset.edge;
+      const current = state.soundBands[band][edge];
+      let next = null;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') next = current / step;
+      else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') next = current * step;
+      else if (event.key === 'PageDown') next = current / 1.5;
+      else if (event.key === 'PageUp') next = current * 1.5;
+      else if (event.key === 'Home') next = SOUND_BAND_MIN;
+      else if (event.key === 'End') next = SOUND_BAND_MAX;
+      if (next === null) return;
+      event.preventDefault();
+      changed = setEdge(band, edge, next);
+    } else {
+      let factor = null;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') factor = 1 / step;
+      else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') factor = step;
+      else if (event.key === 'PageDown') factor = 1 / 1.5;
+      else if (event.key === 'PageUp') factor = 1.5;
+      if (factor === null) return;
+      event.preventDefault();
+      const range = state.soundBands[band];
+      changed = shiftBand(band, range.low * factor, range.high / range.low);
+    }
+    if (changed) commit();
+  });
+
+  reset?.addEventListener('click', () => {
+    state.soundBands = normalizeSoundBands(DEFAULT_SOUND_BANDS);
+    commit();
+  });
+
+  const clearSpectra = () => {
+    for (const [, lane] of lanes) {
+      lane.dataset.level = '0';
+      lane.style.setProperty('--band-level', '0');
+      const canvas = lane.querySelector('.band-spectrum');
+      if (!canvas) continue;
+      canvas.classList.remove('live');
+      const ctx = canvas.getContext('2d');
+      if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+  };
+
+  let vizFrame = 0;
+  let lastDrawAt = 0;
+  let playing = false;
+
+  const drawSpectra = (now) => {
+    vizFrame = 0;
+    if (!playing || !editor.isConnected) return;
+    vizFrame = requestAnimationFrame(drawSpectra);
+    if (!editor.offsetParent) return;
+    if (now - lastDrawAt < 33) return;
+    lastDrawAt = now;
+    const data = readSoundSpectrum(SOUND_BAND_SPECTRUM_BARS);
+    if (!data) {
+      clearSpectra();
+      return;
+    }
+    const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent-rgb').trim() || '94, 234, 212';
+    for (const [band, lane] of lanes) {
+      const range = state.soundBands[band];
+      const lowPct = bandPercent(range.low) / 100;
+      const highPct = bandPercent(range.high) / 100;
+      const canvas = lane.querySelector('.band-spectrum');
+      let peak = 0;
+      let sum = 0;
+      let count = 0;
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const width = Math.max(1, Math.round(canvas.clientWidth * dpr));
+        const height = Math.max(1, Math.round(canvas.clientHeight * dpr));
+        if (canvas.width !== width || canvas.height !== height) {
+          canvas.width = width;
+          canvas.height = height;
+        }
+        ctx.clearRect(0, 0, width, height);
+        const rgb = band === 'bass' ? accent : SOUND_BAND_COLORS[band];
+        const bars = data.length;
+        const slot = width / bars;
+        const barWidth = Math.max(1, slot * 0.64);
+        for (let i = 0; i < bars; i += 1) {
+          const t = (i + 0.5) / bars;
+          const value = data[i] / 255;
+          const inside = t >= lowPct && t <= highPct;
+          if (inside) {
+            if (value > peak) peak = value;
+            sum += value;
+            count += 1;
+          }
+          const barHeight = Math.max(1, value * height * 0.88);
+          ctx.fillStyle = `rgba(${rgb}, ${inside ? 0.62 : 0.16})`;
+          ctx.fillRect(i * slot + (slot - barWidth) / 2, height - barHeight, barWidth, barHeight);
+        }
+        canvas.classList.add('live');
+      }
+      const raw = clamp(peak * 0.72 + (count ? sum / count : 0) * 0.55, 0, 1);
+      const previous = Number(lane.dataset.level) || 0;
+      const smoothed = raw > previous ? previous + (raw - previous) * 0.5 : previous + (raw - previous) * 0.12;
+      lane.dataset.level = smoothed.toFixed(3);
+      lane.style.setProperty('--band-level', smoothed.toFixed(3));
+    }
+  };
+
+  const stopViz = () => {
+    if (vizFrame) cancelAnimationFrame(vizFrame);
+    vizFrame = 0;
+    clearSpectra();
+  };
+  const startViz = () => {
+    if (!playing || prefersReducedMotion()) {
+      stopViz();
+      return;
+    }
+    if (!vizFrame) vizFrame = requestAnimationFrame(drawSpectra);
+  };
+  const stopPlaybackWatch = onPlayback((snapshot) => {
+    playing = Boolean(snapshot.playing);
+    if (playing) startViz();
+    else stopViz();
+  });
+
+  const setDisabled = (disabled) => {
+    editor.classList.toggle('disabled', disabled);
+    for (const control of editor.querySelectorAll('.band-handle, .band-range')) control.disabled = disabled;
+  };
+
+  paint();
+  return {
+    setDisabled,
+    destroy: () => {
+      stopPlaybackWatch?.();
+      stopViz();
+    },
+  };
+}
+
 const RELEASE_NOTES = [
   {
+    version: '0.2.38',
+    date: '2026-12-20',
+    sections: [
+      {
+        title: 'Audiovisuals settings',
+        items: [
+          'Settings → Audiovisuals now controls the playing card scope (toggle and opacity) and the interface sound reactions (toggle and reaction strength) independently.',
+          'Suppress reactions during films keeps the interface still while video plays; Glint speed scales how fast treble sparkles travel around card rims.',
+          'Frequency bands draws all three bands on one 20 Hz–20 kHz log axis: drag an edge to resize, drag the middle to move a band while keeping its width, or use the keyboard. A live spectrum behind each slider shows the captured range and pulses with it.',
+          'Audio files too large for the preview waveform show a live spectrum analyzer in that space while they play, restoring the placeholder waveform when paused or stopped.',
+        ],
+      },
+      {
+        title: 'Playing track navigation',
+        items: [
+          'Click the playing track’s filename in the player bar to open its folder and select the file.',
+          'A new Playback setting chooses whether that opens in a new tab (default) or the active tab.',
+        ],
+      },
+      {
+        title: 'What’s New daily digest',
+        items: [
+          'Releases are grouped into one digest per day, so every version shipped on the same day stays visible together.',
+          'Newer and Older step by day, and the dialog keeps a constant maximal height so the buttons stay in the same spot.',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.2.37',
+    date: '2026-12-20',
     sections: [
       {
         title: 'Instant tab switching',
@@ -45,6 +439,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.36',
+    date: '2026-12-20',
     sections: [
       {
         title: 'Recycle Bin and Trash',
@@ -72,6 +467,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.35',
+    date: '2026-12-07',
     sections: [
       {
         title: 'Media concatenation',
@@ -93,6 +489,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.34',
+    date: '2026-12-07',
     sections: [
       {
         title: 'Tabbed Settings',
@@ -112,6 +509,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.33',
+    date: '2026-12-07',
     sections: [
       {
         title: 'Settings search',
@@ -125,6 +523,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.32',
+    date: '2026-12-03',
     sections: [
       {
         title: "What's New in Settings",
@@ -137,6 +536,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.31',
+    date: '2026-12-03',
     sections: [
       {
         title: 'Window continuity',
@@ -165,6 +565,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.30',
+    date: '2026-12-03',
     sections: [
       {
         title: 'Middle ellipsis',
@@ -184,6 +585,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.29',
+    date: '2026-12-02',
     sections: [
       {
         title: 'Syntax highlighting',
@@ -196,6 +598,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.28',
+    date: '2026-12-02',
     sections: [
       {
         title: 'Relationship layer',
@@ -215,6 +618,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.27',
+    date: '2026-12-01',
     sections: [
       {
         title: 'Native shell menu',
@@ -227,6 +631,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.26',
+    date: '2026-11-30',
     sections: [
       {
         title: 'Labels and tabs',
@@ -239,6 +644,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.25',
+    date: '2026-11-30',
     sections: [
       {
         title: 'Source intelligence',
@@ -251,6 +657,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.24',
+    date: '2026-11-25',
     sections: [
       {
         title: 'Menus and docs',
@@ -263,6 +670,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.23',
+    date: '2026-11-24',
     sections: [
       {
         title: 'Trackers and media',
@@ -288,6 +696,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.22',
+    date: '2026-11-23',
     sections: [
       {
         title: 'Cross Device',
@@ -299,6 +708,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.21',
+    date: '2026-11-22',
     sections: [
       {
         title: 'Cross Device',
@@ -310,6 +720,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.20',
+    date: '2026-11-21',
     sections: [
       {
         title: 'Selection and navigation',
@@ -322,6 +733,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.19',
+    date: '2026-11-21',
     sections: [
       {
         title: 'Rubber-band selection',
@@ -333,6 +745,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.18',
+    date: '2026-11-20',
     sections: [
       {
         title: 'Folder frames',
@@ -344,6 +757,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.17',
+    date: '2026-11-20',
     sections: [
       {
         title: 'Terminal and search',
@@ -362,6 +776,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.16',
+    date: '2026-11-20',
     sections: [
       {
         title: 'Navigation and terminal',
@@ -380,6 +795,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.15',
+    date: '2026-11-16',
     sections: [
       {
         title: 'Treemap and Explorer',
@@ -392,6 +808,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.14',
+    date: '2026-11-16',
     sections: [
       {
         title: 'Treemap',
@@ -403,6 +820,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.13',
+    date: '2026-11-16',
     sections: [
       {
         title: 'Treemap',
@@ -414,6 +832,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.12',
+    date: '2026-11-16',
     sections: [
       {
         title: 'Archives and treemap',
@@ -427,6 +846,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.11',
+    date: '2026-11-15',
     sections: [
       {
         title: 'Fix',
@@ -438,6 +858,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.10',
+    date: '2026-11-15',
     sections: [
       {
         title: 'Media and lists',
@@ -451,6 +872,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.9',
+    date: '2026-11-14',
     sections: [
       {
         title: 'Discs',
@@ -462,6 +884,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.8',
+    date: '2026-11-14',
     sections: [
       {
         title: 'Updates',
@@ -473,6 +896,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.7',
+    date: '2026-11-14',
     sections: [
       {
         title: 'Playlists and files',
@@ -493,6 +917,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.6',
+    date: '2026-11-11',
     sections: [
       {
         title: 'Updates',
@@ -504,6 +929,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.5',
+    date: '2026-11-11',
     sections: [
       {
         title: 'List view',
@@ -515,6 +941,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.4',
+    date: '2026-11-11',
     sections: [
       {
         title: 'List view',
@@ -526,6 +953,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.3',
+    date: '2026-11-11',
     sections: [
       {
         title: 'Formats and playback',
@@ -545,6 +973,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.2',
+    date: '2026-11-05',
     sections: [
       {
         title: 'Media',
@@ -563,6 +992,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.1',
+    date: '2026-11-04',
     sections: [
       {
         title: 'Fix',
@@ -574,6 +1004,7 @@ const RELEASE_NOTES = [
   },
   {
     version: '0.2.0',
+    date: '2026-11-04',
     sections: [
       {
         title: 'Details and search',
@@ -597,13 +1028,36 @@ const RELEASE_NOTES = [
   },
 ];
 
-function whatsNewHtml(notes) {
+const RELEASE_DIGESTS = [...new Set(RELEASE_NOTES.map((notes) => notes.date))].map((date) => ({
+  date,
+  releases: RELEASE_NOTES.filter((notes) => notes.date === date),
+}));
+
+function formatReleaseDate(date) {
+  const [year, month, day] = date.split('-').map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
+function whatsNewReleaseHtml(notes) {
+  return `<article class="whats-new-release">
+    <h3 class="whats-new-version">v${esc(notes.version)}</h3>
+    <div class="whats-new-sections">
+      ${notes.sections.map(section => `
+        <section class="whats-new-section">
+          <h3>${esc(section.title)}</h3>
+          <ul>${section.items.map(item => `<li>${esc(item)}</li>`).join('')}</ul>
+        </section>`).join('')}
+    </div>
+  </article>`;
+}
+
+function whatsNewDigestHtml(digest) {
   return `<div class="whats-new">
-    ${notes.sections.map(section => `
-      <section class="whats-new-section">
-        <h3>${esc(section.title)}</h3>
-        <ul>${section.items.map(item => `<li>${esc(item)}</li>`).join('')}</ul>
-      </section>`).join('')}
+    ${digest.releases.map(whatsNewReleaseHtml).join('')}
   </div>`;
 }
 
@@ -612,10 +1066,11 @@ function openWhatsNew() {
   let prevButton;
   let nextButton;
   const modal = openModal({
-    title: `What's New in v${RELEASE_NOTES[0].version}`,
+    title: `What's New · ${formatReleaseDate(RELEASE_DIGESTS[0].date)}`,
     subtitle: 'Newest first',
     body: '',
     width: 520,
+    className: 'whats-new-modal',
     actions: [
       { label: 'Newer', kind: 'ghost', onClick: () => { show(index - 1); return false; } },
       { label: 'Older', kind: 'ghost', onClick: () => { show(index + 1); return false; } },
@@ -627,13 +1082,14 @@ function openWhatsNew() {
   nextButton = buttons[1];
 
   function show(target) {
-    index = Math.min(RELEASE_NOTES.length - 1, Math.max(0, target));
-    const notes = RELEASE_NOTES[index];
-    modal.body.innerHTML = whatsNewHtml(notes);
-    modal.el.querySelector('.modal-titles h2').textContent = `What's New in v${notes.version}`;
-    modal.el.querySelector('.modal-titles p').textContent = `${index + 1} of ${RELEASE_NOTES.length} · newest first`;
+    index = Math.min(RELEASE_DIGESTS.length - 1, Math.max(0, target));
+    const digest = RELEASE_DIGESTS[index];
+    modal.body.innerHTML = whatsNewDigestHtml(digest);
+    modal.el.querySelector('.modal-titles h2').textContent = `What's New · ${formatReleaseDate(digest.date)}`;
+    const versions = digest.releases.map((notes) => `v${notes.version}`).join(', ');
+    modal.el.querySelector('.modal-titles p').textContent = `${versions} · ${index + 1} of ${RELEASE_DIGESTS.length} · newest first`;
     prevButton.disabled = index === 0;
-    nextButton.disabled = index === RELEASE_NOTES.length - 1;
+    nextButton.disabled = index === RELEASE_DIGESTS.length - 1;
   }
 
   show(0);
@@ -988,6 +1444,18 @@ function settingsHtml() {
       </div>
       <div class="setting-row">
         <div class="setting-main">
+          <div class="setting-label">Playing track opens in</div>
+          <div class="setting-desc">Click the playing file's name in the player bar to open its folder and select it, either in a new tab or in the active tab.</div>
+        </div>
+        <div class="setting-control">
+          <select class="select" id="settings-track-location" aria-label="Playing track opens in">
+            <option value="new"${state.trackLocationTab === 'new' ? ' selected' : ''}>New tab</option>
+            <option value="active"${state.trackLocationTab === 'active' ? ' selected' : ''}>Active tab</option>
+          </select>
+        </div>
+      </div>
+      <div class="setting-row">
+        <div class="setting-main">
           <div class="setting-label">MIDI SoundFont</div>
           <div class="setting-desc">MIDI files play with a built-in generative General MIDI synth by default. Right-click any .sf2 file and choose <strong>Use for MIDI playback</strong> to play MIDI files with that SoundFont instead.</div>
         </div>
@@ -995,6 +1463,77 @@ function settingsHtml() {
           <span class="nav-meta" id="settings-soundfont-name" title="${esc(state.soundFont || '')}">${esc(soundfontLabel())}</span>
           <button class="mini-btn" id="settings-soundfont-reset" type="button"${state.soundFont ? '' : ' hidden'}>${icon('refresh', 12)} Use built-in</button>
         </div>
+      </div>
+    </div>
+
+    <div class="settings-group">
+      <div class="settings-group-title">Audiovisuals</div>
+      <div class="setting-row">
+        <div class="setting-main">
+          <div class="setting-label">Playing item scope</div>
+          <div class="setting-desc">Draw a live spectrum and oscilloscope over the grid card of the audio file that is playing.</div>
+        </div>
+        <div class="setting-control">
+          <input type="checkbox" id="settings-playing-scope"${state.playingScope ? ' checked' : ''} aria-label="Playing item scope">
+        </div>
+      </div>
+      <div class="setting-row">
+        <div class="setting-main">
+          <div class="setting-label">Scope opacity</div>
+          <div class="setting-desc">How strongly the scope covers the playing card's thumbnail. Lower values let the artwork show through.</div>
+        </div>
+        <div class="setting-control">
+          <input class="range" id="settings-playing-scope-opacity" type="range" min="10" max="100" step="5" value="${state.playingScopeOpacity}" aria-label="Playing item scope opacity"${state.playingScope ? '' : ' disabled'}>
+          <span id="settings-playing-scope-opacity-value" class="nav-meta">${state.playingScopeOpacity}%</span>
+        </div>
+      </div>
+      <div class="setting-row">
+        <div class="setting-main">
+          <div class="setting-label">Interface sound reactions</div>
+          <div class="setting-desc">While sound plays, grid cards pulse with bass, slide color with mid tones and sparkle around their rims on treble. Turn off to keep the interface still.</div>
+        </div>
+        <div class="setting-control">
+          <input type="checkbox" id="settings-ui-sound-reactions"${state.uiSoundReactions ? ' checked' : ''} aria-label="Interface sound reactions">
+        </div>
+      </div>
+      <div class="setting-row">
+        <div class="setting-main">
+          <div class="setting-label">Suppress reactions during films</div>
+          <div class="setting-desc">Keep the interface still while a video plays, even when its soundtrack has bass, mids or treble. Audio files still react as usual.</div>
+        </div>
+        <div class="setting-control">
+          <input type="checkbox" id="settings-suppress-film-reactions"${state.suppressFilmReactions ? ' checked' : ''} aria-label="Suppress reactions during films"${state.uiSoundReactions ? '' : ' disabled'}>
+        </div>
+      </div>
+      <div class="setting-row">
+        <div class="setting-main">
+          <div class="setting-label">Reaction strength</div>
+          <div class="setting-desc">Scale the pulse glow, color drift and rim sparkle across the interface.</div>
+        </div>
+        <div class="setting-control">
+          <input class="range" id="settings-ui-sound-strength" type="range" min="10" max="100" step="5" value="${state.uiSoundStrength}" aria-label="Interface sound reaction strength"${state.uiSoundReactions ? '' : ' disabled'}>
+          <span id="settings-ui-sound-strength-value" class="nav-meta">${state.uiSoundStrength}%</span>
+        </div>
+      </div>
+      <div class="setting-row">
+        <div class="setting-main">
+          <div class="setting-label">Glint speed</div>
+          <div class="setting-desc">How fast treble sparkles travel around grid card rims.</div>
+        </div>
+        <div class="setting-control">
+          <input class="range" id="settings-glint-speed" type="range" min="10" max="200" step="5" value="${state.glintSpeed}" aria-label="Glint speed"${state.uiSoundReactions ? '' : ' disabled'}>
+          <span id="settings-glint-speed-value" class="nav-meta">${state.glintSpeed}%</span>
+        </div>
+      </div>
+      <div class="setting-row setting-row-stacked">
+        <div class="setting-main">
+          <div class="band-heading">
+            <div class="setting-label">Frequency bands</div>
+            <button type="button" class="mini-btn band-reset" id="settings-band-reset"${soundBandsAreDefault() ? ' hidden' : ''}>Reset</button>
+          </div>
+          <div class="setting-desc">Drag an edge to resize a band, or its middle to move it. The live spectrum behind each slider shows the frequencies it captures and pulses with them while music plays.</div>
+        </div>
+        ${bandEditorHtml()}
       </div>
     </div>
 
@@ -1167,6 +1706,7 @@ export function openSettings() {
   };
   const stopUpdates = onUpdate(repaintUpdateRow);
   let stopShortcuts = () => {};
+  let bandEditor = null;
   const modal = openModal({
     className: 'settings-modal',
     headerClass: 'settings-head',
@@ -1181,11 +1721,12 @@ export function openSettings() {
     body,
     width: 660,
     actions: [{ label: 'Done', kind: 'primary' }],
-    onClose: () => { stopUpdates(); stopShortcuts(); },
+    onClose: () => { stopUpdates(); stopShortcuts(); bandEditor?.destroy?.(); },
   });
   stopShortcuts = initShortcutEditor(body, () => app.refreshShortcutHints?.());
   const settingsTabs = initSettingsTabs(body);
   initSettingsSearch(body, settingsTabs);
+  bandEditor = initBandEditor(body);
 
   const shellSelect = body.querySelector('#settings-default-shell');
   api.terminalShells().then((options) => {
@@ -1303,6 +1844,63 @@ export function openSettings() {
 
   body.querySelector('#settings-media-loop')?.addEventListener('change', (event) => {
     setLoop(event.target.checked);
+  });
+
+  const trackLocation = body.querySelector('#settings-track-location');
+  trackLocation?.addEventListener('change', () => {
+    state.trackLocationTab = trackLocation.value === 'active' ? 'active' : 'new';
+    scheduleSave();
+  });
+
+  const playingScope = body.querySelector('#settings-playing-scope');
+  const playingScopeOpacity = body.querySelector('#settings-playing-scope-opacity');
+  const playingScopeValue = body.querySelector('#settings-playing-scope-opacity-value');
+  playingScope?.addEventListener('change', (event) => {
+    state.playingScope = event.target.checked;
+    if (playingScopeOpacity) playingScopeOpacity.disabled = !state.playingScope;
+    scheduleSave();
+    applySoundVisualSettings();
+  });
+  playingScopeOpacity?.addEventListener('input', () => {
+    const value = clamp(Math.round(Number(playingScopeOpacity.value) || 100), 10, 100);
+    state.playingScopeOpacity = value;
+    if (playingScopeValue) playingScopeValue.textContent = `${value}%`;
+    scheduleSave();
+    applySoundVisualSettings();
+  });
+
+  const uiReactions = body.querySelector('#settings-ui-sound-reactions');
+  const suppressFilms = body.querySelector('#settings-suppress-film-reactions');
+  const uiStrength = body.querySelector('#settings-ui-sound-strength');
+  const uiStrengthValue = body.querySelector('#settings-ui-sound-strength-value');
+  const glintSpeed = body.querySelector('#settings-glint-speed');
+  const glintSpeedValue = body.querySelector('#settings-glint-speed-value');
+  uiReactions?.addEventListener('change', (event) => {
+    state.uiSoundReactions = event.target.checked;
+    if (uiStrength) uiStrength.disabled = !state.uiSoundReactions;
+    if (suppressFilms) suppressFilms.disabled = !state.uiSoundReactions;
+    if (glintSpeed) glintSpeed.disabled = !state.uiSoundReactions;
+    bandEditor?.setDisabled(!state.uiSoundReactions);
+    scheduleSave();
+    applySoundVisualSettings();
+  });
+  suppressFilms?.addEventListener('change', (event) => {
+    state.suppressFilmReactions = event.target.checked;
+    scheduleSave();
+    applySoundVisualSettings();
+  });
+  uiStrength?.addEventListener('input', () => {
+    const value = clamp(Math.round(Number(uiStrength.value) || 100), 10, 100);
+    state.uiSoundStrength = value;
+    if (uiStrengthValue) uiStrengthValue.textContent = `${value}%`;
+    scheduleSave();
+    applySoundVisualSettings();
+  });
+  glintSpeed?.addEventListener('input', () => {
+    const value = clamp(Math.round(Number(glintSpeed.value) || 100), 10, 200);
+    state.glintSpeed = value;
+    if (glintSpeedValue) glintSpeedValue.textContent = `${value}%`;
+    scheduleSave();
   });
 
   body.querySelector('#settings-soundfont-reset')?.addEventListener('click', () => {

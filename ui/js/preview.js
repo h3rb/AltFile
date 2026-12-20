@@ -16,7 +16,7 @@ import {
 } from './files.js';
 import { packMosaic, mosaicHtml } from './mosaic.js';
 import { icon, kindIcon } from './icons.js';
-import { playEntry, addToPlaylist, onPlayback, seekPlayback, togglePlay, stopPlayback, isLooping, setLoop, setActiveSoundFont, soundfontLabel } from './player.js';
+import { playEntry, addToPlaylist, onPlayback, seekPlayback, togglePlay, stopPlayback, isLooping, setLoop, setActiveSoundFont, soundfontLabel, readSoundSpectrum, readSoundWaveform } from './player.js';
 import { fontTileHtml, observeFontTiles } from './fonts.js';
 import { isSoundfontEntry, soundfontTileHtml, observeSoundfontTiles, soundfontMeta, loadSoundfont } from './sf2.js';
 import { isMidiPath, renderMidi } from './midi.js';
@@ -175,6 +175,48 @@ function syncPlayAction(body, entry, snapshot) {
   const stop = action === 'stop';
   // The play triangle reads smaller than the stop square in the same box.
   button.innerHTML = `${icon(stop ? 'stop' : 'play', stop ? 13 : 15)} ${stop ? 'Stop' : 'Play'}`;
+}
+
+function drawInlineSpectrum(canvas, spectrum, waveform) {
+  if (!spectrum) return;
+  const rect = canvas.getBoundingClientRect();
+  const width = Math.max(1, Math.round(rect.width || 276));
+  const height = Math.max(1, Math.round(rect.height || 64));
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const pixelWidth = Math.round(width * dpr);
+  const pixelHeight = Math.round(height * dpr);
+  if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+  }
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = 'rgba(6, 10, 14, 0.78)';
+  ctx.fillRect(0, 0, width, height);
+
+  const bars = spectrum.length;
+  const slot = width / bars;
+  for (let i = 0; i < bars; i += 1) {
+    const value = spectrum[i] / 255;
+    const barHeight = Math.max(1, value * height * 0.74);
+    ctx.fillStyle = themeColor(0.18 + value * 0.62);
+    ctx.fillRect(i * slot + slot * 0.2, height - barHeight, Math.max(1, slot * 0.6), barHeight);
+  }
+
+  if (waveform && waveform.length) {
+    ctx.beginPath();
+    for (let i = 0; i < waveform.length; i += 1) {
+      const x = (i / (waveform.length - 1)) * width;
+      const y = height / 2 + ((waveform[i] - 128) / 128) * height * 0.36;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.lineWidth = 1.25;
+    ctx.strokeStyle = 'rgba(226, 255, 250, 0.86)';
+    ctx.stroke();
+  }
 }
 
 function audioMediaHtml(entry, info) {
@@ -1029,9 +1071,14 @@ async function wireAudioPreview(entry, info, body, token) {
 
   const bitrate = data.duration ? (info.size * 8) / data.duration : 0;
   seekDuration = data.duration || 0;
-  drawWaveform(canvas, data.peaks);
+  let largePlaying = false;
+  let largeFrame = 0;
+  const drawFallback = () => drawWaveform(canvas, data.peaks);
+  drawFallback();
   if (typeof ResizeObserver === 'function') {
-    const observer = new ResizeObserver(() => drawWaveform(canvas, data.peaks));
+    const observer = new ResizeObserver(() => {
+      if (!largePlaying) drawFallback();
+    });
     observer.observe(canvas);
   }
 
@@ -1063,6 +1110,58 @@ async function wireAudioPreview(entry, info, body, token) {
     } else {
       statusEl.hidden = true;
     }
+  }
+
+  if (data.note === 'large') {
+    const stopLargeLoop = () => {
+      if (largeFrame) cancelAnimationFrame(largeFrame);
+      largeFrame = 0;
+    };
+    const restoreLargeFallback = () => {
+      if (!largePlaying) return;
+      largePlaying = false;
+      stopLargeLoop();
+      if (token !== state.preview.token || !canvas.isConnected) return;
+      drawFallback();
+      if (statusEl) {
+        statusEl.hidden = false;
+        statusEl.textContent = 'File is too large for an inline waveform';
+      }
+    };
+    const loopLargeSpectrum = () => {
+      largeFrame = 0;
+      if (!largePlaying) return;
+      if (token !== state.preview.token || !canvas.isConnected) {
+        largePlaying = false;
+        return;
+      }
+      const spectrum = readSoundSpectrum(96);
+      if (spectrum) drawInlineSpectrum(canvas, spectrum, readSoundWaveform(120));
+      largeFrame = requestAnimationFrame(loopLargeSpectrum);
+    };
+    const startLargeSpectrum = () => {
+      if (largePlaying) return;
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+      largePlaying = true;
+      if (statusEl) statusEl.hidden = true;
+      const spectrum = readSoundSpectrum(96);
+      if (spectrum) drawInlineSpectrum(canvas, spectrum, readSoundWaveform(120));
+      largeFrame = requestAnimationFrame(loopLargeSpectrum);
+    };
+
+    stopPlaybackMirror?.();
+    stopPlaybackMirror = onPlayback((snapshot) => {
+      if (token !== state.preview.token || !canvas.isConnected) return;
+      const same = Boolean(snapshot.path) && snapshot.path.toLowerCase() === entry.path.toLowerCase();
+      if (same && snapshot.playing) startLargeSpectrum();
+      else restoreLargeFallback();
+    });
+    const unsubscribeLarge = stopPlaybackMirror;
+    stopPlaybackMirror = () => {
+      largePlaying = false;
+      stopLargeLoop();
+      unsubscribeLarge();
+    };
   }
 
   if (!data.duration) {

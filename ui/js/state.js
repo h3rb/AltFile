@@ -11,6 +11,47 @@ export function snapNestedShare(value) {
     Math.abs(option - num) < Math.abs(best - num) ? option : best, NESTED_SHARE_OPTIONS[0]);
 }
 
+export const SOUND_BAND_MIN = 20;
+export const SOUND_BAND_MAX = 20000;
+export const SOUND_BAND_KEYS = ['bass', 'mid', 'treble'];
+export const SOUND_BAND_MIN_RATIO = 1.5;
+export const DEFAULT_SOUND_BANDS = {
+  bass: { low: 20, high: 170 },
+  mid: { low: 240, high: 2200 },
+  treble: { low: 3000, high: 20000 },
+};
+
+export function snapSoundFrequency(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return SOUND_BAND_MIN;
+  const clamped = clamp(num, SOUND_BAND_MIN, SOUND_BAND_MAX);
+  if (clamped >= 1000) return Math.round(clamped / 10) * 10;
+  return Math.round(clamped);
+}
+
+export function normalizeSoundBands(raw) {
+  const out = {};
+  for (const key of SOUND_BAND_KEYS) {
+    const fallback = DEFAULT_SOUND_BANDS[key];
+    const src = raw && typeof raw === 'object' ? raw[key] : null;
+    const low = snapSoundFrequency(src?.low);
+    const high = snapSoundFrequency(src?.high);
+    if (
+      !src ||
+      !Number.isFinite(Number(src.low)) ||
+      !Number.isFinite(Number(src.high)) ||
+      low < SOUND_BAND_MIN ||
+      high > SOUND_BAND_MAX ||
+      high < low * SOUND_BAND_MIN_RATIO
+    ) {
+      out[key] = { ...fallback };
+    } else {
+      out[key] = { low, high };
+    }
+  }
+  return out;
+}
+
 
 export const state = {
   app: null,
@@ -47,10 +88,18 @@ export const state = {
   filtering: false,
   defaultShell: 'default',
   modelSpin: true,
+  playingScope: true,
+  playingScopeOpacity: 100,
+  uiSoundReactions: true,
+  suppressFilmReactions: false,
+  uiSoundStrength: 100,
+  glintSpeed: 100,
+  soundBands: normalizeSoundBands(),
   supportLegacy: true,
   soundFont: null,
   themeHue: DEFAULT_HUE,
   showPlaylists: false,
+  trackLocationTab: 'new',
   reopenLastWindow: true,
   windowBounds: null,
   queueSplit: 0.66,
@@ -234,9 +283,23 @@ export async function loadSession() {
       ? saved.defaultShell
       : 'default';
     state.modelSpin = saved.modelSpin !== false;
+    state.playingScope = saved.playingScope !== false;
+    if (Number.isFinite(saved.playingScopeOpacity)) {
+      state.playingScopeOpacity = clamp(Math.round(saved.playingScopeOpacity), 10, 100);
+    }
+    state.uiSoundReactions = saved.uiSoundReactions !== false;
+    state.suppressFilmReactions = saved.suppressFilmReactions === true;
+    if (Number.isFinite(saved.uiSoundStrength)) {
+      state.uiSoundStrength = clamp(Math.round(saved.uiSoundStrength), 10, 100);
+    }
+    if (Number.isFinite(saved.glintSpeed)) {
+      state.glintSpeed = clamp(Math.round(saved.glintSpeed), 10, 200);
+    }
+    state.soundBands = normalizeSoundBands(saved.soundBands);
     state.supportLegacy = saved.supportLegacy !== false;
     state.soundFont = typeof saved.soundFont === 'string' && saved.soundFont ? saved.soundFont : null;
     state.showPlaylists = saved.showPlaylists === true;
+    state.trackLocationTab = saved.trackLocationTab === 'active' ? 'active' : 'new';
     state.hideRecycleBin = saved.hideRecycleBin === true;
     state.reopenLastWindow = saved.reopenLastWindow !== false;
     state.windowBounds = normalizeWindowBounds(saved.windowBounds);
@@ -324,10 +387,18 @@ export function captureSession() {
     searchHistory: state.searchHistory,
     defaultShell: state.defaultShell,
     modelSpin: state.modelSpin,
+    playingScope: state.playingScope,
+    playingScopeOpacity: state.playingScopeOpacity,
+    uiSoundReactions: state.uiSoundReactions,
+    suppressFilmReactions: state.suppressFilmReactions,
+    uiSoundStrength: state.uiSoundStrength,
+    glintSpeed: state.glintSpeed,
+    soundBands: normalizeSoundBands(state.soundBands),
     supportLegacy: state.supportLegacy,
     soundFont: state.soundFont,
     themeHue: state.themeHue,
     showPlaylists: state.showPlaylists,
+    trackLocationTab: state.trackLocationTab,
     hideRecycleBin: state.hideRecycleBin,
     reopenLastWindow: state.reopenLastWindow,
     windowBounds: state.windowBounds,

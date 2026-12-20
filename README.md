@@ -168,13 +168,17 @@ treemap visualization of any folder — and it builds as a portable executable f
   the timeline; and a persistent player with a queue you can fill from the preview pane, context menu,
   or command palette (`Space` toggles playback). When the file open in the preview is playing, the
   preview's own video follows the player — starting, pausing, and staying in sync — and scrubbing the
-  preview timeline seeks the player. While the file is playing, the preview's **Play** button turns into
+  preview timeline seeks the player. Files too large for an inline waveform play normally, and while they are
+  playing a live spectrum analyzer takes the waveform's place in the preview. While the file is playing, the
+  preview's **Play** button turns into
   **Stop**, which ends playback and closes the player bar, exactly like the bar's close button; once the
   file is paused it reads **Play** again and resumes from the same position. While audio plays, grid
   thumbnails react in three bands (disabled when the system asks for reduced motion): bass pulses the
   thumbnail shading, mid-range tones slide its color around the theme hue, and treble sends bright glints
   around the card rim. The playing file's card also shows a live spectrum/oscilloscope overlay fed by the
-  same audio graph. Loop playback is on by default:
+  same audio graph. Click the playing file's name in the player bar to open its folder and select it;
+  **Settings → Playback → Playing track opens in** chooses between a new tab (the default) and the active
+  tab. Loop playback is on by default:
   when a file ends it repeats, and turning Loop off lets playback advance to the next item as before. Toggle
   it from the repeat button in the player bar, the **Loop** button next to **Play** in audio and video
   previews, or **Settings → Playback → Loop playback**. The playlist panel header
@@ -187,6 +191,14 @@ treemap visualization of any folder — and it builds as a portable executable f
   sidebar — clicking a track plays that file and highlights it while it is playing; right-click again to
   collapse. Drag audio or video files from the grid or list onto a listed playlist to add them, or drop
   files from another application onto it.
+- **Audiovisuals settings**: **Settings → Audiovisuals** controls the playing card scope (on/off and opacity)
+  and interface sound reactions (on/off and reaction strength) independently, can suppress interface
+  reactions while a video plays, and sets **Glint speed** (10–200%) for the treble rim sparkles.
+  **Frequency bands** draws bass, mids and treble on one 20 Hz–20 kHz log axis: drag an edge to resize a band,
+  drag its middle to move it without changing its width, or use the keyboard. While music plays, a live
+  spectrum behind each slider highlights the frequencies that band captures and the band fill pulses with
+  them. **Reset** restores the defaults (bass 20–170 Hz, mids 240–2200 Hz, treble 3000–20000 Hz), and every
+  choice is saved with the session.
 - **MIDI playback and SoundFonts**: `.mid`, `.midi`, `.rmi` and `.kar` files play out of the box through a
   built-in generative General MIDI synth — no SoundFont needed. The preview renders the score to a waveform
   with duration, sample rate and channels, and the player bar treats it like any other audio track. `.sf2`
@@ -268,8 +280,10 @@ treemap visualization of any folder — and it builds as a portable executable f
   an NSIS-installed copy runs the release's setup silently in update mode and relaunches, while a portable
   copy replaces its executable in place and restarts. Download progress is shown in the About row; failed
   checks and downloads stay quiet and can be retried there.
-- **What's New**: **Settings → About → What's New In This Version** lists the highlights of the installed release;
-  **Newer** and **Older** buttons page through every release back to v0.2.0, so the history is browsable offline.
+- **What's New**: **Settings → About → What's New In This Version** groups releases into a daily digest, so
+  every version shipped on the same day appears together; **Newer** and **Older** step by day through the
+  history back to v0.2.0, so the history is browsable offline. The dialog keeps a constant maximal height,
+  so the navigation buttons stay in the same spot on every page.
 - **Settings search**: a search box at the top of Settings filters the list as you type; a matching group title
   shows that whole group, and groups with no matching settings collapse, with a clear message when nothing matches.
 - **Settings tabs**: Settings splits into **General** and **Keyboard shortcuts** tabs. While searching, each tab
