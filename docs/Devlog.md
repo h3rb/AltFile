@@ -53,6 +53,7 @@ one broad commit, one annotated tag and one release — carrying five platform a
 | `v0.2.34` | 2026-12-07 | `e6b9b54` | Tabbed Settings, scoped counts, fixed height |
 | `v0.2.35` | 2026-12-07 | `669e203` | Media concatenation and the completed-operations list |
 | `v0.2.36` | 2026-12-20 | `c7475fa` | Recycle Bin/Trash row, search history, recursive untracked markers |
+| `v0.2.37` | 2026-12-20 | `fc78cb1` | Instant tab switching, three-band audio-reactive grid |
 
 ## 1. Genesis: an empty folder to v0.1.0 (Nov 3–4)
 
